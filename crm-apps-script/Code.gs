@@ -93,7 +93,7 @@ const PAGE_ACTIONS = {
 const ENTITY_PAGE = { Customers: 'customers', Transactions: 'transactions', CustomerGroups: 'groups', FollowUps: 'followup', Users: 'users', Currencies: 'currencies', Adjustments: 'adjustments' };
 
 /** Must match CLIENT_VERSION in Script.html — a mismatch means Code.gs was not updated/deployed. */
-const APP_VERSION = '16';
+const APP_VERSION = '17';
 function getVersion() { return APP_VERSION; }
 /** Public branding for the sign-in screen (no login needed, nothing sensitive). */
 function getBranding() {
@@ -1289,7 +1289,8 @@ function nextReceiptNo_() {
 /**
  * Collection receipt — one customer, or several customers under the same receipt number.
  * r: { rowId | groupId (edit), date, voucher, payMethod, chequeNo, chequeDate, bankName, payRef, currency, exchange,
- *      description, post, lines: [{ account, allocations: [{ voucher, amount }], onAccount }] }
+ *      description, post, lines: [{ account, description, allocations: [{ voucher, amount }], onAccount }] }
+ * Each line may carry its own description (shown on that customer's statement); otherwise the receipt's description is used.
  * (the old single form { account, allocations, onAccount } is still accepted).
  * Each customer is stored as its own Payment row; rows of a multi-customer receipt share voucher + receiptGroup.
  */
@@ -1304,6 +1305,7 @@ function saveReceipt(token, r) {
     .map(function (l) {
       return {
         account: String(l.account || '').trim(),
+        description: String(l.description || '').trim(),
         allocs: (l.allocations || []).map(function (a) { return { voucher: String(a.voucher), amount: round2_(toNum_(a.amount)) }; })
           .filter(function (a) { return a.voucher && a.amount > 0; }),
         onAccount: round2_(Math.max(0, toNum_(l.onAccount)))
@@ -1353,7 +1355,7 @@ function saveReceipt(token, r) {
     const used = {}, newAllocs = [], out = [];
     lines.forEach(function (l, k) {
       const tx = {
-        voucher: voucher, type: 'Payment', account: l.account, date: r.date, description: r.description || ('Collection - ' + r.payMethod),
+        voucher: voucher, type: 'Payment', account: l.account, date: r.date, description: l.description || r.description || ('Collection - ' + r.payMethod),
         amountCur: round2_(l.total / exchange), currency: cur, exchange: exchange,
         creditMST: l.total, debitMST: 0, userAdd: user.username, createdById: user.userId, createdByName: who, createdAt: now,
         updatedByName: who, updatedAt: now, isDeleted: false, postStatus: post ? 'Posted' : 'Draft',

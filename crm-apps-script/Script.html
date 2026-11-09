@@ -2,7 +2,7 @@
 /* ═══════════════════════════ CRM Console — client ═══════════════════════════ */
 
 /** Must match APP_VERSION in Code.gs. */
-const CLIENT_VERSION = '16';
+const CLIENT_VERSION = '17';
 
 // ───────── Translations (Arabic default, English toggle) ─────────
 const I18N = {
@@ -167,7 +167,7 @@ const I18N = {
     receivedFrom: 'استلمنا من السادة', theSumOf: 'مبلغاً وقدره', forInvoices: 'وذلك سداداً للفواتير التالية', receiver: 'المستلم',
     accountant: 'المحاسب', customerSign: 'توقيع العميل', paidBy: 'سندات السداد', linked: 'مربوط بالفاتورة', fifo: 'تسوية تلقائية',
     err_INVOICE_REQUIRED: 'اختر فاتورة واحدة على الأقل ليتم التحصيل منها', err_DUPLICATE_CUSTOMER: 'العميل مكرر في نفس السند',
-    rcCustomers: 'العملاء والفواتير', rcAddCustomer: 'إضافة عميل آخر بنفس رقم السند', rcGrand: 'إجمالي السند',
+    rcCustomers: 'العملاء والفواتير', rcLineDesc: 'بيان هذا العميل', rcLineDescHint: 'يظهر في كشف حساب هذا العميل فقط (فارغ = البيان العام)', rcGeneralDesc: 'البيان العام (لمن ليس له بيان خاص)', rcAddCustomer: 'إضافة عميل آخر بنفس رقم السند', rcGrand: 'إجمالي السند',
     rcSameNoHint: 'يمكن تسجيل تحصيل واحد لأكثر من عميل برقم سند واحد (مثل شيك واحد يغطي عدة شركات)، ولكل عميل فواتيره.',
     rcNCustomers: '{n} عملاء', rcCustomersCount: 'عدد العملاء', err_OVER_ALLOCATED: 'المبلغ أكبر من المتبقي على الفاتورة',
     err_CHEQUE_REQUIRED: 'رقم الشيك مطلوب', err_RECEIPT_LOCKED: 'سند تحصيل مرتبط بفواتير: احذفه وأعد تسجيله',
@@ -346,7 +346,7 @@ const I18N = {
     receivedFrom: 'Received from', theSumOf: 'The sum of', forInvoices: 'In settlement of the following invoices', receiver: 'Received by',
     accountant: 'Accountant', customerSign: 'Customer signature', paidBy: 'Paid by', linked: 'Linked to invoice', fifo: 'Auto-settled',
     err_INVOICE_REQUIRED: 'Select at least one invoice to collect against', err_DUPLICATE_CUSTOMER: 'Customer repeated in the same receipt',
-    rcCustomers: 'Customers and invoices', rcAddCustomer: 'Add another customer under the same receipt number', rcGrand: 'Receipt total',
+    rcCustomers: 'Customers and invoices', rcLineDesc: 'Description for this customer', rcLineDescHint: "Shown on this customer's statement only (empty = general description)", rcGeneralDesc: 'General description (for customers without their own)', rcAddCustomer: 'Add another customer under the same receipt number', rcGrand: 'Receipt total',
     rcSameNoHint: 'One collection can cover several customers under one receipt number (e.g. one cheque for several companies), each with its own invoices.',
     rcNCustomers: '{n} customers', rcCustomersCount: 'Customers', err_OVER_ALLOCATED: 'Amount exceeds the invoice balance',
     err_CHEQUE_REQUIRED: 'Cheque number is required', err_RECEIPT_LOCKED: 'Receipt is linked to invoices: delete and record it again',
@@ -2310,11 +2310,10 @@ function receiptGroupDoc(rc) {
       ${kv(t('f_payMethod'), esc(methodName(tx.payMethod)))}
       ${kv(t('f_chequeNo'), esc(tx.chequeNo))}${kv(t('f_chequeDate'), esc(tx.chequeDate))}
       ${kv(t('f_bankName'), esc(tx.bankName))}${kv(t('f_payRef'), esc(tx.payRef))}
-      ${kv(t('f_description'), esc(tx.description))}
     </table>
     <h2>${t('rcCustomers')}</h2>${printTableHtml([{ k: 'lineNo', l: t('lineNo') }, { k: 'account', l: t('f_account') }, { k: 'name', l: t('f_name') },
-      { k: 'amount', l: t('amount') + ' ' + lc, num: true }],
-      rc.group.map((x, i) => ({ lineNo: i + 1, account: x.tx.account, name: (x.customer || {}).name || '', amount: amt(x) })), { amount: total })}
+      { k: 'description', l: t('f_description') }, { k: 'amount', l: t('amount') + ' ' + lc, num: true }],
+      rc.group.map((x, i) => ({ lineNo: i + 1, account: x.tx.account, name: (x.customer || {}).name || '', description: defaultDesc(x.tx.description), amount: amt(x) })), { amount: total })}
     ${allocs.length ? `<h2>${t('forInvoices')}</h2>${printTableHtml([{ k: 'customer', l: t('f_name') }, { k: 'invoiceVoucher', l: t('f_voucher') },
       { k: 'amount', l: t('amount') + ' ' + lc, num: true }], allocs, { amount: allocs.reduce((s, a) => s + a.amount, 0) })}` : ''}
     <table class="sign"><tr><td><span>${t('receiver')}: ${esc(tx.createdByName || '')}</span></td><td><span>${t('accountant')}</span></td><td><span>${t('customerSign')}</span></td></tr></table>`;
@@ -2356,15 +2355,16 @@ function openCollect(account, rc) {
         <div class="rc-foot"><button type="button" class="button-ghost" data-act="rcAddLine">＋ ${t('rcAddCustomer')}</button>
           <span class="rc-grand">${t('rcGrand')}: <b id="rcGrand" dir="ltr">0</b> <small class="cur">${esc(localCur())}</small></span></div>
         <small class="muted">${t('rcSameNoHint')}</small></div>
-      <label class="field">${t('f_description')}<textarea name="description">${esc(/^Collection - (Cash|Cheque|Transfer)$/.test(x.description || '') ? '' : (x.description || ''))}</textarea></label>
+      <label class="field"><span data-desc-label>${t('f_description')}</span><textarea name="description">${esc(lines.length > 1 ? '' : defaultDesc(x.description))}</textarea></label>
       ${can('post', 'receipts') ? `<label class="check"><input type="checkbox" name="post">${t('postNow')}</label>` : ''}
       <div class="form-actions"><button type="button" class="button-ghost" data-act="closeDrawer">${t('cancel')}</button><button class="button-primary" type="submit">${t('save')}</button></div>
     </form>`, true);
   rcMethod();
-  const accs = lines.length ? lines.map(l => l.tx.account) : [account || ''];
-  accs.forEach(a => rcAddLine(a));
+  if (lines.length > 1) lines.forEach(l => rcAddLine(l.tx.account, defaultDesc(l.tx.description)));
+  else rcAddLine(lines.length ? lines[0].tx.account : (account || ''));
 }
-function rcAddLine(account) {
+const defaultDesc = d => /^Collection - (Cash|Cheque|Transfer)$/.test(d || '') ? '' : (d || '');
+function rcAddLine(account, desc) {
   const k = ++S.rcSeq;
   S.rcLines[k] = { open: [] };
   const box = $('#rcLines');
@@ -2373,6 +2373,7 @@ function rcAddLine(account) {
         <label class="field">${t('f_account')}<select name="acc"><option value=""></option>${opts(customerOpts(), account || '')}</select></label>
         <span class="rc-lsum">${t('allocated')}: <b dir="ltr">0</b></span>
         <button type="button" class="icon-button" data-act="rcDelLine" title="${t('del')}">×</button></div>
+      <label class="field rc-ldesc">${t('rcLineDesc')}<input name="ldesc" value="${esc(desc || '')}" placeholder="${t('rcLineDescHint')}"></label>
       <div class="alloc-box"><div class="empty">${t('chooseCustomer')}</div></div></div>`);
   const el = box.lastElementChild;
   enhance(el);
@@ -2381,7 +2382,8 @@ function rcAddLine(account) {
 }
 function rcRenumber() {
   const ls = $$('#rcLines .rc-line');
-  ls.forEach((l, i) => { $('.rc-no', l).textContent = i + 1; $('[data-act=rcDelLine]', l).hidden = ls.length < 2; });
+  ls.forEach((l, i) => { $('.rc-no', l).textContent = i + 1; $('[data-act=rcDelLine]', l).hidden = ls.length < 2; $('.rc-ldesc', l).hidden = ls.length < 2; });
+  const hd = $('#rcForm [data-desc-label]'); if (hd) hd.textContent = t(ls.length > 1 ? 'rcGeneralDesc' : 'f_description');
 }
 function rcMethod() {
   const f = $('#rcForm'); if (!f) return;
@@ -2459,8 +2461,10 @@ async function submitReceipt(form) {
   if ($$('.alloc-amt.over', form).length) { toast(t('err_OVER_ALLOCATED'), 'error'); return; }
   const lines = $$('#rcLines .rc-line', form).map(line => {
     const open = S.rcLines[line.dataset.ln].open, oa = $('[name=onAccount]', line);
+    const ld = $('[name=ldesc]', line);
     return {
       account: $('[name=acc]', line).value,
+      description: !ld ? '' : !ld.closest('.rc-ldesc').hidden ? ld.value.trim() : (E.description.value.trim() || ld.value.trim()), // single customer: the receipt description wins
       allocations: $$('[data-aamt]', line).map(el => ({ voucher: open[+el.dataset.aamt].voucher, amount: parseNum(el.value) })).filter(a => a.amount > 0),
       onAccount: oa ? parseNum(oa.value) : 0
     };

@@ -134,6 +134,10 @@ th.num{text-align:left;}
 .code{font-family:'Segoe UI',Consolas,monospace;color:var(--primary);font-weight:600;}
 tr.sec-row td{background:var(--primary-lighter) !important;font-weight:600;color:var(--primary-pressed);height:36px;}
 #coaTable td{white-space:nowrap;}
+tr.sub-detail td{font-size:12px;color:var(--muted);height:30px;padding-top:2px;padding-bottom:2px;}
+tr.sub-detail td:first-child{padding-right:26px;}
+tr.row-selected td{background:var(--primary-lighter) !important;}
+#subArea td.num{white-space:nowrap;}
 .print-preview{border:1px dashed var(--border-strong);padding:14px;background:#fff;}
 .print-preview .rh{display:flex;align-items:center;gap:14px;border-bottom:3px solid #002050;padding-bottom:10px;}
 .print-preview img{max-height:64px;max-width:170px;object-fit:contain;}
@@ -282,6 +286,7 @@ button.btn.warn:hover{background:#A6860A;}
       <div class="grp">العمليات</div>
       <button data-tab="tb"><svg class="ic"><use href="#i-table"/></svg><span class="lbl">ميزان المراجعة</span></button>
       <button data-tab="mapping"><svg class="ic"><use href="#i-link"/></svg><span class="lbl">ربط الحسابات</span></button>
+      <button data-tab="sub"><svg class="ic"><use href="#i-people"/></svg><span class="lbl">الأرصدة التحليلية</span></button>
       <div class="grp">التقارير</div>
       <button data-tab="statements"><svg class="ic"><use href="#i-doc"/></svg><span class="lbl">القوائم المالية</span></button>
       <button data-tab="ratios"><svg class="ic"><use href="#i-chart"/></svg><span class="lbl">مؤشرات الأداء</span></button>
@@ -332,6 +337,17 @@ button.btn.warn:hover{background:#A6860A;}
                 <label>معاينة رأس التقرير</label>
                 <div id="logoPreview" class="print-preview"></div>
               </div>
+            </div>
+          </div>
+          <div class="card">
+            <h2>أسعار الصرف لترجمة القوائم <span class="count">(IAS 21)</span></h2>
+            <div class="msgbar"><svg class="ic"><use href="#i-info"/></svg> السعر = عدد وحدات <b>"إلى العملة"</b> مقابل وحدة واحدة من <b>"من العملة"</b>. مثال: من FDJ إلى USD = 0.00562.
+              سعر الإقفال للأصول والالتزامات وحقوق الملكية، ومتوسط السعر للإيرادات والمصروفات والتدفقات (يُستخدم سعر الإقفال إذا تُرك فارغاً).
+              يمكن تعريف سعر مختلف لكل سنة، ويكفي تعريف اتجاه واحد (USD → FDJ يُستخدم معكوساً تلقائياً).</div>
+            <div class="table-responsive" id="ratesTable"></div>
+            <div class="form-actions" style="margin-top:12px">
+              <button class="btn" onclick="saveRates()"><svg class="ic"><use href="#i-save"/></svg>حفظ الأسعار</button>
+              <button class="btn secondary" onclick="addRate()"><svg class="ic"><use href="#i-add"/></svg>إضافة سعر</button>
             </div>
           </div>
         </div>
@@ -445,6 +461,34 @@ button.btn.warn:hover{background:#A6860A;}
         </div>
       </section>
 
+      <!-- Subsidiary ledgers -->
+      <section id="tab-sub" class="tab hidden">
+        <div class="cmdbar">
+          <button class="cmd" onclick="loadSubledger()"><svg class="ic"><use href="#i-refresh"/></svg>تحديث</button>
+          <span class="vsep"></span>
+          <button class="cmd" onclick="printReport('subArea', 'مطابقة الأرصدة التحليلية مع ميزان المراجعة')"><svg class="ic"><use href="#i-print"/></svg>طباعة المطابقة</button>
+          <button class="cmd excel" onclick="exportToExcel('tab-sub', 'الأرصدة_التحليلية')"><svg class="ic"><use href="#i-excel"/></svg>تصدير إلى Excel</button>
+        </div>
+        <div class="page-head"><div class="crumb">العمليات</div><h1>الأرصدة التحليلية — عملاء، موردون، بنوك، أصول ثابتة</h1></div>
+        <div class="content">
+          <div class="card">
+            <div class="row" style="margin-bottom:0">
+              <div class="field"><label>العميل</label><select id="subClient" onchange="loadSubledger()"></select></div>
+              <div class="field"><label>السنة المالية</label><input id="subYear" type="number" onchange="loadSubledger()"></div>
+              <div class="field"><label>عرض</label>
+                <select id="subFilter" onchange="renderSubRecon()">
+                  <option value="">الحسابات التحليلية والمقترحة</option>
+                  <option>عملاء</option><option>موردون</option><option>بنوك ونقدية</option><option>أصول ثابتة</option><option>أخرى</option>
+                  <option value="__diff">بها فروق فقط</option>
+                  <option value="__all">كل حسابات الميزان</option>
+                </select></div>
+            </div>
+          </div>
+          <div id="subArea"></div>
+          <div id="subEditor"></div>
+        </div>
+      </section>
+
       <!-- Mapping -->
       <section id="tab-mapping" class="tab hidden">
         <div class="cmdbar">
@@ -484,6 +528,8 @@ button.btn.warn:hover{background:#A6860A;}
             <div class="row" style="margin-bottom:0">
               <div class="field"><label>العميل</label><select id="stmtClient"></select></div>
               <div class="field"><label>السنة المالية</label><input id="stmtYear" type="number"></div>
+              <div class="field"><label>عملة العرض</label><select id="stmtCurrency"><option value="">العملة الأصلية للعميل</option></select></div>
+              <div class="field"><label>سعر مخصص (اختياري)</label><input id="stmtRate" type="number" step="any" min="0" placeholder="يتجاوز سعر الإعدادات لهذه السنة"></div>
             </div>
           </div>
           <div id="statementsArea"></div>
@@ -547,6 +593,8 @@ button.btn.warn:hover{background:#A6860A;}
             <div class="row" style="margin-bottom:0">
               <div class="field"><label>العميل</label><select id="notesClient"></select></div>
               <div class="field"><label>السنة المالية</label><input id="notesYear" type="number"></div>
+              <div class="field"><label>عملة العرض</label><select id="notesCurrency"><option value="">العملة الأصلية للعميل</option></select></div>
+              <div class="field"><label>سعر مخصص (اختياري)</label><input id="notesRate" type="number" step="any" min="0" placeholder="يتجاوز سعر الإعدادات لهذه السنة"></div>
             </div>
           </div>
           <div id="notesArea"></div>
@@ -778,8 +826,8 @@ function showLogin(msg) {
   document.getElementById('appContainer').classList.add('hidden');
   document.getElementById('loginOverlay').style.display = 'flex';
   document.getElementById('loginPassword').value = '';
-  wpData = [];
-  ['dashKpis','dashClients','coaTable','clientsTable','tbTable','tbStatus','tbDupWarn','mappingTable','mapStatus','statementsArea','ratiosArea','compareArea','wpArea','notesArea']
+  wpData = []; subView = null; subEdit = null;
+  ['dashKpis','dashClients','coaTable','clientsTable','tbTable','tbStatus','tbDupWarn','mappingTable','mapStatus','statementsArea','ratiosArea','compareArea','wpArea','notesArea','subArea','subEditor']
     .forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = ''; });
   setLoginMsg(msg || '', 'var(--danger)');
   document.getElementById('loginUsername').focus();
@@ -825,7 +873,8 @@ const REPORT_FIELDS = {
   ratiosArea:     { client:'ratioClient', year:'ratioYear' },
   compareArea:    { client:'compClient',  year:null },
   wpArea:         { client:'wpClient',    year:'wpYear' },
-  notesArea:      { client:'notesClient', year:'notesYear' }
+  notesArea:      { client:'notesClient', year:'notesYear' },
+  subArea:        { client:'subClient',   year:'subYear' }
 };
 
 // العميل والسنة المعروضان في منطقة تقرير
@@ -1024,11 +1073,12 @@ async function exportFullWorkbook(clientSelId, yearId){
   const year = document.getElementById(yearId).value;
   if (!cid || !year) return toast('اختر العميل والسنة', false);
   const c = selectedClient(clientSelId);
+  const [to, rate] = fxParams(clientSelId === 'notesClient' ? 'notes' : 'stmt');
   try {
     const [st, nt, wp, tb] = await Promise.all([
-      call('getSavedStatements', cid, year), call('getNotes', cid, year),
+      call('getStatementsInCurrency', cid, year, to, rate), call('getNotes', cid, year, to, rate),
       call('getWorkingPaper', cid, year), call('getTrialBalance', cid, year)]);
-    const head = [[appSettings.officeName], ['العميل:', c.name], ['السنة المالية:', year], ['العملة:', c.currency], []];
+    const head = [[appSettings.officeName], ['العميل:', c.name], ['السنة المالية:', year], ['العملة:', (st.currency && st.currency.to) || c.currency], []];
     const wb = newWorkbook();
 
     const yrs = st.years || { cur: year, prev: String(Number(year) - 1) };
@@ -1061,7 +1111,7 @@ async function exportFullWorkbook(clientSelId, yearId){
     nt.notes.forEach(n => {
       nr.push(['إيضاح (' + n.no + '): ' + n.title, '', n.stmt + ' — ' + n.group]);
       nr.push(['رقم الحساب', 'اسم الحساب', nt.year]);
-      n.rows.forEach(r => nr.push([String(r.code), r.name, xlNum(r.amount)]));
+      n.rows.forEach(r => { nr.push([String(r.code), r.name, xlNum(r.amount)]); (r.sub || []).forEach(x => nr.push(['    ↳ ' + x.code, x.name, xlNum(x.amount)])); });
       nr.push(['الإجمالي', '', xlNum(n.total)], []);
     });
     addSheet(wb, 'المرفقات (الإيضاحات)', nr);
@@ -1073,12 +1123,14 @@ async function exportFullWorkbook(clientSelId, yearId){
 
     const w = head.concat([['القائمة', 'بند القوائم', 'رقم الحساب', 'اسم الحساب', 'الحساب المعياري', 'المبلغ']]);
     wp.forEach(r => w.push([r.stmt, r.line, String(r.code), r.name, r.stdCode ? r.stdCode + ' - ' + r.stdName : '', xlNum(r.amount)]));
+    if (st.currency && st.currency.to !== st.currency.from) w.splice(head.length - 1, 0, ['(ورقة العمل بالعملة الأصلية ' + st.currency.from + ')']);
     addSheet(wb, 'ورقة العمل', w);
 
     const t = head.concat([['رقم الحساب', 'اسم الحساب', 'مدين', 'دائن']]);
     let dr = 0, cr = 0;
     tb.forEach(r => { dr += Number(r.debit) || 0; cr += Number(r.credit) || 0; t.push([String(r.code), r.name, xlNum(r.debit), xlNum(r.credit)]); });
     t.push(['الإجمالي', '', xlNum(dr), xlNum(cr)]);
+    if (st.currency && st.currency.to !== st.currency.from) t.splice(head.length - 1, 0, ['(الميزان بالعملة الأصلية ' + st.currency.from + ')']);
     addSheet(wb, 'ميزان المراجعة', t);
 
     saveWorkbook(wb, 'القوائم_المالية_' + c.name + '_' + year);
@@ -1140,9 +1192,10 @@ document.querySelectorAll('nav.sitemap button').forEach(b=>{
     const t = b.dataset.tab;
     if (t==='dash') loadDashboard();
     if (t==='coa') loadCOA();
-    if (t==='settings') fillSettingsForm();
+    if (t==='settings') { fillSettingsForm(); loadRates(); }
     if (t==='clients') loadClients();
-    if (['tb','mapping','statements','ratios','compare','wp','notes'].includes(t)) loadClientSelects();
+    if (['tb','mapping','statements','ratios','compare','wp','notes','sub'].includes(t)) loadClientSelects();
+    if (['statements','notes'].includes(t)) loadCurrencyOptions();
   };
 });
 
@@ -1309,10 +1362,10 @@ async function deleteClient(id){
 async function loadClientSelects(){
   const cl = await call('getClients');
   const opts = '<option value="">-- اختر عميل --</option>' + cl.map(c=>`<option value="${esc(c.id)}" data-currency="${esc(c.currency)}">${esc(c.name)}</option>`).join('');
-  ['tbClient','mapClient','stmtClient','ratioClient','compClient','wpClient','notesClient'].forEach(id=>{
+  ['tbClient','mapClient','stmtClient','ratioClient','compClient','wpClient','notesClient','subClient'].forEach(id=>{
     const el = document.getElementById(id); if (el){ const cur=el.value; el.innerHTML=opts; el.value=cur; }
   });
-  ['tbYear','mapYear','stmtYear','ratioYear','compYear2','wpYear','notesYear'].forEach(id=>{
+  ['tbYear','mapYear','stmtYear','ratioYear','compYear2','wpYear','notesYear','subYear'].forEach(id=>{
     const el = document.getElementById(id); if (el && !el.value) el.value = new Date().getFullYear();
   });
   const y1 = document.getElementById('compYear1');
@@ -1550,19 +1603,32 @@ function renderStatementsUI(res, clientName, year, currency) {
   document.getElementById('statementsArea').innerHTML = bsHtml + isHtml + cfHtml + directHtml;
 }
 
+// عملة العرض والسعر المخصص لصفحة (stmt أو notes)
+function fxParams(prefix){
+  return [document.getElementById(prefix + 'Currency').value, document.getElementById(prefix + 'Rate').value];
+}
 async function generateStatements(){
   const cid = document.getElementById('stmtClient').value;
   const year = document.getElementById('stmtYear').value;
   const c = selectedClient('stmtClient');
   if (!cid || !year) return toast('اختر العميل والسنة', false);
-  try{ const res = await call('computeStatements', cid, year); renderStatementsUI(res, c.name, year, c.currency); toast('تم إعداد القوائم'); } catch(e){}
+  try{
+    let res = await call('computeStatements', cid, year);
+    const [to, rate] = fxParams('stmt');
+    if (to) res = await call('getStatementsInCurrency', cid, year, to, rate);
+    renderStatementsUI(res, c.name, year, (res.currency && res.currency.to) || c.currency); toast('تم إعداد القوائم');
+  } catch(e){}
 }
 async function loadSavedStatements(){
   const cid = document.getElementById('stmtClient').value;
   const year = document.getElementById('stmtYear').value;
   const c = selectedClient('stmtClient');
   if (!cid || !year) return toast('اختر العميل والسنة', false);
-  try{ const res = await call('getSavedStatements', cid, year); renderStatementsUI(res, c.name, year, c.currency); toast('تم تحميل القوائم المحفوظة'); } catch(e){}
+  try{
+    const [to, rate] = fxParams('stmt');
+    const res = await call('getStatementsInCurrency', cid, year, to, rate);
+    renderStatementsUI(res, c.name, year, (res.currency && res.currency.to) || c.currency); toast('تم تحميل القوائم المحفوظة');
+  } catch(e){}
 }
 
 /* ================= المؤشرات ================= */
@@ -1632,14 +1698,15 @@ async function loadSavedRatios(){
 /* ================= المرفقات (الإيضاحات المتممة) ================= */
 function notesHtml(d){
   if (!d.notes.length) return `<div class="card">${emptyState('لا توجد بنود لها أرصدة', 'doc')}</div>`;
-  let html = '';
+  let html = d.fxNote ? `<div class="msgbar">${ic('info')} ${esc(d.fxNote)}</div>` : '';
   let lastGroup = '';
   d.notes.forEach(n => {
     const g = n.stmt + ' — ' + n.group;
     if (g !== lastGroup) { html += `<div class="notes-group">${esc(g)}</div>`; lastGroup = g; }
     html += `<div class="card"><h2>إيضاح (${n.no}): ${esc(n.title)}</h2><div class="table-responsive"><table>
       <thead><tr><th style="width:130px">رقم الحساب</th><th>اسم الحساب</th><th class="num" style="width:190px">${esc(d.year)}</th></tr></thead><tbody>
-      ${n.rows.map(r => `<tr><td class="code">${esc(r.code)}</td><td>${esc(r.name)}</td><td class="num">${fmtAcc(r.amount)}</td></tr>`).join('')}
+      ${n.rows.map(r => `<tr><td class="code">${esc(r.code)}</td><td>${esc(r.name)}</td><td class="num">${fmtAcc(r.amount)}</td></tr>` +
+        (r.sub || []).map(x => `<tr class="sub-detail"><td>↳ ${esc(x.code)}</td><td>${esc(x.name)}</td><td class="num">${fmtAcc(x.amount)}</td></tr>`).join('')).join('')}
       <tr class="stmt-total"><td colspan="2">الإجمالي — يُنقل إلى ${esc(n.stmt)}</td><td class="num">${fmtAcc(n.total)}</td></tr>
       </tbody></table></div></div>`;
   });
@@ -1650,7 +1717,8 @@ async function loadNotes(){
   const cid = document.getElementById('notesClient').value;
   const year = document.getElementById('notesYear').value;
   if (!cid || !year) return toast('اختر العميل والسنة', false);
-  try { document.getElementById('notesArea').innerHTML = notesHtml(await call('getNotes', cid, year)); } catch(e){}
+  const [to, rate] = fxParams('notes');
+  try { document.getElementById('notesArea').innerHTML = notesHtml(await call('getNotes', cid, year, to, rate)); } catch(e){}
 }
 
 // القوائم + الإيضاحات في تقرير واحد (كما يُقدَّم التقرير المالي)
@@ -1663,11 +1731,211 @@ async function printStatementsWithNotes(){
   const win = window.open('', '_blank');   // تُفتح قبل انتظار الخادم حتى لا يمنعها المتصفح
   if (win) win.document.write('<p dir="rtl" style="font-family:Segoe UI,Tahoma;padding:24px">جاري تجهيز التقرير...</p>');
   try {
-    const d = await call('getNotes', cid, year);
+    const [to, rate] = fxParams('stmt');
+    const d = await call('getNotes', cid, year, to, rate);
     printHtml('القوائم المالية والإيضاحات المتممة لها',
       area.innerHTML + '<div class="page-break"></div><h2 class="notes-title">الإيضاحات المتممة للقوائم المالية</h2>' + notesHtml(d),
       meta.clientName, meta.year, win);
   } catch(e){ if (win) win.close(); }
+}
+
+/* ================= أسعار الصرف ================= */
+let ratesData = [];
+async function loadRates(){
+  try { ratesData = await call('getRates'); renderRates(); } catch(e){}
+}
+function renderRates(){
+  const admin = currentUser && currentUser.role === 'مدير';
+  const dis = admin ? '' : ' disabled';
+  if (!ratesData.length) ratesData.push({ from: '', to: 'USD', year: new Date().getFullYear(), closing: '', average: '', notes: '' });
+  document.getElementById('ratesTable').innerHTML = `<table><thead><tr>
+      <th style="width:110px">من العملة</th><th style="width:110px">إلى العملة</th><th style="width:100px">السنة</th>
+      <th class="num" style="width:150px">سعر الإقفال</th><th class="num" style="width:150px">متوسط السعر</th><th>ملاحظات</th><th class="no-export" style="width:44px"></th>
+    </tr></thead><tbody>${ratesData.map((r, i) => `<tr>
+      <td><input value="${esc(r.from)}" maxlength="5" style="text-transform:uppercase" placeholder="FDJ" oninput="ratesData[${i}].from=this.value.toUpperCase()"${dis}></td>
+      <td><input value="${esc(r.to)}" maxlength="5" style="text-transform:uppercase" placeholder="USD" oninput="ratesData[${i}].to=this.value.toUpperCase()"${dis}></td>
+      <td><input type="number" value="${esc(r.year)}" oninput="ratesData[${i}].year=this.value"${dis}></td>
+      <td><input class="num" type="number" step="any" min="0" value="${esc(r.closing)}" oninput="ratesData[${i}].closing=this.value"${dis}></td>
+      <td><input class="num" type="number" step="any" min="0" value="${esc(r.average)}" placeholder="= الإقفال" oninput="ratesData[${i}].average=this.value"${dis}></td>
+      <td><input value="${esc(r.notes)}" oninput="ratesData[${i}].notes=this.value"${dis}></td>
+      <td class="no-export">${admin ? `<button class="btn small danger icon" title="حذف" onclick="ratesData.splice(${i},1);renderRates()">${ic('cancel')}</button>` : ''}</td>
+    </tr>`).join('')}</tbody></table>`;
+}
+function addRate(){
+  const last = ratesData[ratesData.length - 1] || {};
+  ratesData.push({ from: last.from || '', to: last.to || 'USD', year: Number(last.year || new Date().getFullYear()) + (last.from ? 1 : 0), closing: '', average: '', notes: '' });
+  renderRates();
+}
+async function saveRates(){
+  const rows = ratesData.filter(r => r.from || r.to || r.closing);
+  try { ratesData = await call('saveRates', rows); renderRates(); currencyOptionsLoaded = false; toast('تم حفظ أسعار الصرف'); } catch(e){}
+}
+
+// قائمة عملات العرض = كل العملات المعرّفة في أسعار الصرف
+let currencyOptionsLoaded = false;
+async function loadCurrencyOptions(){
+  if (currencyOptionsLoaded) return;
+  try {
+    const rates = await call('getRates');
+    const list = Array.from(new Set(rates.flatMap(r => [r.from, r.to]))).sort();
+    ['stmtCurrency', 'notesCurrency'].forEach(id => {
+      const el = document.getElementById(id), cur = el.value;
+      el.innerHTML = '<option value="">العملة الأصلية للعميل</option>' + list.map(c => `<option>${esc(c)}</option>`).join('');
+      el.value = list.includes(cur) ? cur : '';
+    });
+    currencyOptionsLoaded = true;
+  } catch(e){}
+}
+
+/* ================= الأرصدة التحليلية ================= */
+let subView = null, subEdit = null;
+const emptySubRow = () => ({ code: '', name: '', debit: 0, credit: 0, notes: '' });
+// الرصيد بطبيعته: موجب = مدين، سالب = دائن
+const fmtDrCr = v => { v = Number(v) || 0; return Math.abs(v) < 0.005 ? '0.00' : fmt(Math.abs(v)) + (v > 0 ? ' مدين' : ' دائن'); };
+
+async function loadSubledger(){
+  const cid = document.getElementById('subClient').value;
+  const year = document.getElementById('subYear').value;
+  if (!cid || !year) { document.getElementById('subArea').innerHTML = ''; document.getElementById('subEditor').innerHTML = ''; return; }
+  try {
+    subView = await call('getSubledgerView', cid, year);
+    renderSubRecon();
+    if (subEdit && subView.accounts.some(a => a.code === subEdit.tbCode)) openSubEditor(subEdit.tbCode);
+    else { subEdit = null; document.getElementById('subEditor').innerHTML = ''; }
+  } catch(e){}
+}
+
+function subStatus(a){
+  if (a.missing) return '<span class="badge b-bad">غير موجود في الميزان</span>';
+  if (!a.subCount) return a.suggestedType ? '<span class="badge b-warn">يحتاج تحليل</span>' : '<span class="badge">بدون تحليل</span>';
+  return Math.abs(a.diff) < 0.005 ? '<span class="badge b-good">مطابق</span>' : '<span class="badge b-bad">فرق</span>';
+}
+
+function renderSubRecon(){
+  const area = document.getElementById('subArea');
+  if (!subView) return;
+  const f = document.getElementById('subFilter').value;
+  const list = subView.accounts.filter(a =>
+    f === '__all' ? true :
+    f === '__diff' ? (a.subCount && Math.abs(a.diff) >= 0.005) || a.missing :
+    f ? (a.type || a.suggestedType) === f :
+    a.subCount || a.suggestedType);
+  if (!subView.accounts.length) { area.innerHTML = `<div class="card">${emptyState('لا يوجد ميزان مراجعة لهذا العميل والسنة — أدخله أولاً من صفحة ميزان المراجعة', 'table')}</div>`; return; }
+  const withSub = subView.accounts.filter(a => a.subCount);
+  const diffs = withSub.filter(a => Math.abs(a.diff) >= 0.005).length;
+  const needs = subView.accounts.filter(a => !a.subCount && a.suggestedType).length;
+  area.innerHTML = `
+    <div class="msgbar ${diffs ? 'err' : (withSub.length ? 'ok' : '')}">${ic('info')} حسابات لها تحليل: <b>${withSub.length}</b> — مطابقة: <b>${withSub.length - diffs}</b> — بها فروق: <b>${diffs}</b>
+      ${needs ? ` — حسابات مقترحة تحتاج تحليل: <b>${needs}</b>` : ''}. اضغط "تحليل" بجوار أي حساب لإدخال أرصدته التفصيلية.</div>
+    <div class="card"><h2>مطابقة الأرصدة التحليلية مع ميزان المراجعة <span class="count">(${list.length} حساب)</span></h2>
+    <div class="table-responsive"><table><thead><tr>
+      <th style="width:110px">رقم الحساب</th><th>اسم الحساب في الميزان</th><th>الحساب المعياري</th><th>نوع التحليل</th>
+      <th class="num">رصيد الميزان</th><th class="num">مجموع التحليلي</th><th class="num">الفرق</th><th>الحالة</th><th class="no-export" style="width:90px"></th>
+    </tr></thead><tbody>${list.length ? list.map(a => `<tr class="${subEdit && subEdit.tbCode === a.code ? 'row-selected' : ''}">
+      <td class="code">${esc(a.code)}</td><td>${esc(a.name)}</td><td style="color:var(--muted)">${esc(a.stdName || '—')}</td>
+      <td>${esc(a.type || (a.suggestedType ? a.suggestedType + ' (مقترح)' : '—'))}</td>
+      <td class="num">${fmtDrCr(a.tbBalance)}</td><td class="num">${a.subCount ? fmtDrCr(a.subTotal) : '—'}</td>
+      <td class="num ${a.subCount && Math.abs(a.diff) >= 0.005 ? 'neg' : ''}">${a.subCount ? fmtAcc(a.diff) : '—'}</td>
+      <td>${subStatus(a)}</td>
+      <td class="no-export"><button class="btn small secondary" onclick="openSubEditor(${jsonAttr(a.code)})">${ic('edit')} تحليل</button></td>
+    </tr>`).join('') : `<tr><td colspan="9">${emptyState('لا توجد حسابات مطابقة لهذا العرض', 'info')}</td></tr>`}</tbody></table></div></div>`;
+}
+
+function openSubEditor(code){
+  const a = subView.accounts.find(x => x.code === code);
+  if (!a) return;
+  const rows = subView.rows.filter(r => r.tbCode === code).map(r => ({ code: r.code, name: r.name, debit: r.debit, credit: r.credit, notes: r.notes }));
+  subEdit = { tbCode: code, account: a, type: a.type || a.suggestedType || 'أخرى', rows: rows.length ? rows : [emptySubRow()] };
+  renderSubRecon();
+  renderSubEditor();
+  document.getElementById('subEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderSubEditor(){
+  const e = subEdit, a = e.account;
+  document.getElementById('subEditor').innerHTML = `<div class="card">
+    <h2>تحليل الحساب ${esc(a.code)} — ${esc(a.name)} <span class="count">رصيد الميزان: ${fmtDrCr(a.tbBalance)}</span></h2>
+    <div class="row">
+      <div class="field" style="max-width:240px"><label>نوع التحليل</label>
+        <select onchange="subEdit.type=this.value">${subView.types.map(t => `<option ${t === e.type ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+      <div class="field" style="align-self:flex-end"><div class="form-actions">
+        <button class="btn" onclick="saveSub()">${ic('save')} حفظ التحليل</button>
+        <button class="btn secondary" onclick="subEdit.rows.push(emptySubRow());renderSubEditor()">${ic('add')} إضافة صف</button>
+        <button class="btn secondary" onclick="downloadSubTemplate()">${ic('download')} القالب</button>
+        <button class="btn secondary" onclick="document.getElementById('subUpload').click()">${ic('upload')} استيراد Excel</button>
+        <input type="file" id="subUpload" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleSubUpload(this)">
+        <button class="btn secondary" onclick="subEdit=null;document.getElementById('subEditor').innerHTML='';renderSubRecon()">إغلاق</button>
+      </div></div>
+    </div>
+    <div id="subEditStatus"></div>
+    <div class="table-responsive"><table><thead><tr>
+      <th style="width:140px">الكود التحليلي</th><th>الاسم (العميل / المورد / البنك / الأصل)</th><th class="num" style="width:160px">مدين</th><th class="num" style="width:160px">دائن</th><th>ملاحظات</th><th class="no-export" style="width:44px"></th>
+    </tr></thead><tbody>${e.rows.map((r, i) => `<tr>
+      <td><input value="${esc(r.code)}" oninput="updSub(${i},'code',this.value)"></td>
+      <td><input value="${esc(r.name)}" oninput="updSub(${i},'name',this.value)"></td>
+      <td><input class="num" type="number" step="any" value="${r.debit || 0}" oninput="updSub(${i},'debit',this.value)"></td>
+      <td><input class="num" type="number" step="any" value="${r.credit || 0}" oninput="updSub(${i},'credit',this.value)"></td>
+      <td><input value="${esc(r.notes || '')}" oninput="updSub(${i},'notes',this.value)"></td>
+      <td class="no-export"><button class="btn small danger icon" title="حذف الصف" onclick="subEdit.rows.splice(${i},1);if(!subEdit.rows.length)subEdit.rows.push(emptySubRow());renderSubEditor()">${ic('cancel')}</button></td>
+    </tr>`).join('')}</tbody>
+    <tfoot><tr><td colspan="2">الإجمالي</td><td class="num" id="subTotDr"></td><td class="num" id="subTotCr"></td><td colspan="2" class="no-export"></td></tr></tfoot></table></div></div>`;
+  updateSubTotals();
+}
+function updSub(i, f, v){ subEdit.rows[i][f] = (f === 'debit' || f === 'credit') ? (Number(v) || 0) : v; updateSubTotals(); }
+// مطابقة فورية مع رصيد الميزان أثناء الإدخال
+function updateSubTotals(){
+  const dr = subEdit.rows.reduce((s, r) => s + (Number(r.debit) || 0), 0);
+  const cr = subEdit.rows.reduce((s, r) => s + (Number(r.credit) || 0), 0);
+  document.getElementById('subTotDr').textContent = fmt(dr);
+  document.getElementById('subTotCr').textContent = fmt(cr);
+  const diff = Math.round((subEdit.account.tbBalance - (dr - cr)) * 100) / 100;
+  document.getElementById('subEditStatus').innerHTML = diff === 0
+    ? `<div class="msgbar ok">${ic('info')} مطابق لرصيد الميزان (${fmtDrCr(subEdit.account.tbBalance)})</div>`
+    : `<div class="msgbar err">${ic('warn')} الفرق عن رصيد الميزان: <b class="num">${fmtAcc(diff)}</b> — مجموع التحليلي ${fmtDrCr(dr - cr)} مقابل الميزان ${fmtDrCr(subEdit.account.tbBalance)}</div>`;
+}
+
+async function saveSub(){
+  const cid = document.getElementById('subClient').value;
+  const year = document.getElementById('subYear').value;
+  const rows = subEdit.rows.filter(r => String(r.code).trim() || String(r.name).trim());
+  const codes = rows.map(r => String(r.code).trim()).filter(Boolean);
+  const dup = codes.find((c, i) => codes.indexOf(c) !== i);
+  if (dup) return toast('الكود التحليلي مكرر: ' + dup, false);
+  if (!rows.length && !(await confirmDialog('حذف التحليل', `لا توجد صفوف — هل تريد حذف تحليل الحساب <b>${esc(subEdit.tbCode)}</b>؟`, 'حذف'))) return;
+  try {
+    subView = await call('saveSubledger', cid, year, subEdit.tbCode, subEdit.type, rows);
+    subEdit.account = subView.accounts.find(a => a.code === subEdit.tbCode) || subEdit.account;
+    renderSubRecon(); updateSubTotals();
+    toast(Math.abs(subEdit.account.diff) < 0.005 && rows.length ? 'تم الحفظ — التحليل مطابق للميزان' : 'تم الحفظ', !(rows.length && Math.abs(subEdit.account.diff) >= 0.005));
+  } catch(e){}
+}
+
+function downloadSubTemplate(){
+  const csv = "\uFEFF" + "الكود التحليلي,الاسم,مدين,دائن,ملاحظات\nC001,شركة النور,15000,0,\nC002,مؤسسة الأمل,8000,0,";
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+  link.download = 'قالب_الأرصدة_التحليلية.csv';
+  link.click();
+}
+function handleSubUpload(input){
+  const file = input.files[0];
+  input.value = '';
+  if (!file || !xlReady()) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+      const json = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
+      const num = v => Number(String(v == null ? '0' : v).replace(/,/g, '')) || 0;
+      const rows = json.slice(1).filter(r => r && (String(r[0] || '').trim() || String(r[1] || '').trim()))
+        .map(r => ({ code: String(r[0] || '').trim(), name: String(r[1] || '').trim(), debit: num(r[2]), credit: num(r[3]), notes: String(r[4] || '') }));
+      if (!rows.length) return toast('لا يوجد بيانات صالحة في الملف', false);
+      subEdit.rows = rows;
+      renderSubEditor();
+      toast('تم قراءة ' + rows.length + ' صف — راجع المطابقة ثم اضغط "حفظ التحليل"');
+    } catch(err) { toast('خطأ في الملف: ' + err.message, false); }
+  };
+  reader.readAsArrayBuffer(file);
 }
 
 /* ================= ورقة العمل ================= */

@@ -13,8 +13,14 @@ const SHEET_NAMES = {
   IS      : 'قائمة_الدخل',
   CF      : 'قائمة_التدفقات',
   RATIOS  : 'مؤشرات_الأداء',
-  WP      : 'ورقة_العمل'
+  WP      : 'ورقة_العمل',
+  FX      : 'أسعار_الصرف',
+  SUB     : 'الأرصدة_التحليلية'
 };
+
+const FX_HEADERS  = ['من العملة','إلى العملة','السنة','سعر الإقفال','متوسط السعر','ملاحظات'];
+const SUB_HEADERS = ['ClientID','السنة المالية','النوع','حساب الميزان','الكود التحليلي','الاسم','مدين','دائن','ملاحظات'];
+const SUB_TYPES   = ['عملاء','موردون','بنوك ونقدية','أصول ثابتة','أخرى'];
 
 const WP_HEADERS = ['ClientID','السنة المالية','القائمة','بند القوائم','رقم الحساب','اسم الحساب','الحساب المعياري','المبلغ'];
 
@@ -113,6 +119,8 @@ function setupWorkbook() {
   ensureSheet_(ss, SHEET_NAMES.CF, ['ClientID','السنة المالية','القسم','البند','المبلغ','النوع']);
   ensureSheet_(ss, SHEET_NAMES.RATIOS, ['ClientID','السنة المالية','المؤشر','القيمة','التقييم']);
   ensureSheet_(ss, SHEET_NAMES.WP, WP_HEADERS);
+  ensureSheet_(ss, SHEET_NAMES.FX, FX_HEADERS);
+  ensureSheet_(ss, SHEET_NAMES.SUB, SUB_HEADERS);
 
   return '✅ تم إعداد جميع الجداول وإنشاء المستخدم الافتراضي (admin / admin123)';
 }
@@ -229,7 +237,7 @@ function logout(token) {
 function api(token, fn, args) {
   const user = getSession_(token);
   if (!user) throw new Error('SESSION_EXPIRED');
-  if (fn === 'saveSettings' && user.role !== 'مدير') throw new Error('تعديل الإعدادات متاح للمدير فقط');
+  if ((fn === 'saveSettings' || fn === 'saveRates') && user.role !== 'مدير') throw new Error('تعديل الإعدادات متاح للمدير فقط');
   const routes = {
     getCOA: getCOA_, saveCOAAccount: saveCOAAccount_, deleteCOAAccount: deleteCOAAccount_,
     getDashboardStats: getDashboardStats_,
@@ -239,7 +247,9 @@ function api(token, fn, args) {
     computeStatements: computeStatements_, getSavedStatements: getSavedStatements_,
     getComparisonData: getComparisonData_,
     getWorkingPaper: getWorkingPaper_, checkTrialBalanceDuplicate: checkTrialBalanceDuplicate_,
-    getNotes: getNotes_, getSettings: getSettings_, saveSettings: saveSettings_
+    getNotes: getNotes_, getSettings: getSettings_, saveSettings: saveSettings_,
+    getRates: getRates_, saveRates: saveRates_, getStatementsInCurrency: getStatementsInCurrency_,
+    getSubledgerView: getSubledgerView_, saveSubledger: saveSubledger_
   };
   const f = routes[fn];
   if (!f) throw new Error('عملية غير مسموحة: ' + fn);
@@ -281,6 +291,225 @@ function saveSettings_(s) {
     props.setProperties(parts);
   }
   return getSettings_();
+}
+
+/* ================== أسعار الصرف وترجمة القوائم (IAS 21) ================== */
+/* السعر = عدد وحدات "إلى العملة" مقابل وحدة واحدة من "من العملة" */
+function getRates_() {
+  const sh = getSheetByNameSafe_(SpreadsheetApp.getActiveSpreadsheet(), SHEET_NAMES.FX);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().filter(r => r[0] && r[1]).map(r => ({
+    from: String(r[0]).trim().toUpperCase(), to: String(r[1]).trim().toUpperCase(), year: String(r[2]).trim(),
+    closing: Number(r[3]) || 0, average: (r[4] === '' || r[4] === null) ? '' : (Number(r[4]) || ''), notes: String(r[5] || '')
+  }));
+}
+
+function saveRates_(rows) {
+  const clean = (rows || []).filter(r => r.from && r.to && r.year).map(r => {
+    const closing = Number(r.closing), average = r.average === '' || r.average == null ? '' : Number(r.average);
+    if (!(closing > 0)) throw new Error('سعر الإقفال يجب أن يكون أكبر من صفر (' + r.from + ' → ' + r.to + ' ' + r.year + ')');
+    if (average !== '' && !(average > 0)) throw new Error('متوسط السعر يجب أن يكون أكبر من صفر (' + r.from + ' → ' + r.to + ' ' + r.year + ')');
+    return [String(r.from).trim().toUpperCase(), String(r.to).trim().toUpperCase(), String(r.year).trim(), closing, average, r.notes || ''];
+  });
+  const seen = {};
+  clean.forEach(r => {
+    const k = r[0] + '|' + r[1] + '|' + r[2];
+    if (seen[k]) throw new Error('سعر مكرر: ' + r[0] + ' → ' + r[1] + ' لسنة ' + r[2]);
+    seen[k] = true;
+  });
+  const sh = ensureSheet_(SpreadsheetApp.getActiveSpreadsheet(), SHEET_NAMES.FX, FX_HEADERS);
+  replaceRows_(sh, () => true, clean);
+  return getRates_();
+}
+
+/* سعر سنة معينة؛ يقبل السعر المعكوس (USD→FDJ يُستخدم لـ FDJ→USD كـ 1/السعر). متوسط السعر الفارغ = سعر الإقفال */
+function findRate_(rates, from, to, year) {
+  const direct = rates.find(r => r.from === from && r.to === to && r.year === String(year));
+  if (direct) return { closing: direct.closing, average: direct.average || direct.closing };
+  const inv = rates.find(r => r.from === to && r.to === from && r.year === String(year));
+  if (inv) return { closing: 1 / inv.closing, average: 1 / (inv.average || inv.closing) };
+  return null;
+}
+
+/* أسعار السنة الحالية والسابقتين؛ null إذا كانت العملة هي نفسها */
+function fxContext_(from, to, year, overrideRate) {
+  from = String(from || '').trim().toUpperCase(); to = String(to || '').trim().toUpperCase();
+  if (!to || !from || to === from) return null;
+  const rates = getRates_();
+  const y = Number(year);
+  const o = Number(overrideRate);
+  const cur = o > 0 ? { closing: o, average: o } : findRate_(rates, from, to, y);
+  if (!cur) throw new Error('لا يوجد سعر صرف ' + from + ' → ' + to + ' لسنة ' + y + ' — أضفه من "إعدادات المكتب" أو أدخل سعراً مخصصاً.');
+  const prev = findRate_(rates, from, to, y - 1), prev2 = findRate_(rates, from, to, y - 2);
+  const fmtR = v => Number(v.toPrecision(6));
+  const note = 'القوائم مترجمة من ' + from + ' إلى ' + to + ' وفق IAS 21: الأصول والالتزامات وحقوق الملكية بسعر الإقفال (' + fmtR(cur.closing) +
+    ')، والإيرادات والمصروفات والتدفقات بمتوسط السعر (' + fmtR(cur.average) + ')' + (o > 0 ? ' — سعر مخصص' : '') + '.';
+  return { from, to, cur, prev, prev2, note };
+}
+
+/* ترجمة القوائم المحفوظة. فرق الترجمة يظهر في حقوق الملكية، وأثر الصرف على النقدية في التدفقات (IAS 7 فقرة 28) */
+function getStatementsInCurrency_(clientId, year, to, overrideRate) {
+  const res = getSavedStatements_(clientId, year);
+  const client = getClients_().find(c => String(c.id) === String(clientId)) || {};
+  res.currency = { from: client.currency || '', to: client.currency || '' };
+  const fx = fxContext_(client.currency, to, year, overrideRate);
+  if (!fx) return res;
+
+  const r2 = v => Math.round(v * 100) / 100;
+  const mul = (v, rate) => (v === null || v === undefined || v === '') ? null : (rate ? r2(Number(v) * rate) : null);
+  const c = fx.cur, p = fx.prev;
+  const prevMissing = !p && res.bs.sections.some(sec => sec.prevTotal !== null && sec.prevTotal !== undefined);
+
+  // الميزانية: سعر الإقفال، وصافي ربح العام بمتوسط السعر، والفرق يُعرض كفروق ترجمة
+  res.bs.sections.forEach(sec => {
+    (sec.items || []).forEach(it => {
+      const isNP = it.name === 'صافي ربح العام';
+      it.value = mul(it.value, isNP ? c.average : c.closing);
+      it.prev = mul(it.prev, p && (isNP ? p.average : p.closing));
+    });
+    if (sec.total !== undefined) { sec.total = mul(sec.total, c.closing); sec.prevTotal = mul(sec.prevTotal, p && p.closing); }
+    if (sec.section === 'حقوق الملكية' && sec.items) {
+      const sumCur = sec.items.reduce((s, i) => s + (i.value || 0), 0);
+      const sumPrev = sec.items.reduce((s, i) => s + (i.prev || 0), 0);
+      const dCur = r2(sec.total - sumCur);
+      const dPrev = (sec.prevTotal === null || sec.prevTotal === undefined) ? null : r2(sec.prevTotal - sumPrev);
+      if (Math.abs(dCur) > 0.005 || (dPrev !== null && Math.abs(dPrev) > 0.005)) {
+        sec.items.push({ name: 'فروق ترجمة عملات أجنبية', value: dCur, prev: dPrev, note: '' });
+      }
+    }
+  });
+
+  // قائمة الدخل: متوسط السعر
+  res.is.items.forEach(it => {
+    if (it.heading) return;
+    it.value = mul(it.value, c.average);
+    it.prev = mul(it.prev, p && p.average);
+  });
+
+  // التدفقات: متوسط السعر، والنقدية أول وآخر المدة بسعر الإقفال، والفرق = أثر تغير أسعار الصرف
+  const cfTranslate = list => (list || []).forEach(sec => {
+    const isCash = sec.section === 'النقدية وما يعادلها';
+    (sec.items || []).forEach(it => {
+      if (it.heading) return;
+      if (isCash && it.name.indexOf('أول المدة') >= 0) {
+        it.value = mul(it.value, p ? p.closing : c.closing);
+        it.prev = mul(it.prev, fx.prev2 ? fx.prev2.closing : (p && p.closing));
+      } else {
+        it.value = mul(it.value, c.average);
+        it.prev = mul(it.prev, p && p.average);
+      }
+    });
+    if (sec.total === undefined) return;
+    sec.total = mul(sec.total, isCash ? c.closing : c.average);
+    sec.prevTotal = mul(sec.prevTotal, p && (isCash ? p.closing : p.average));
+    if (isCash) {
+      const eCur = r2(sec.total - sec.items.reduce((s, i) => s + (i.value || 0), 0));
+      const ePrev = (sec.prevTotal === null || sec.prevTotal === undefined) ? null : r2(sec.prevTotal - sec.items.reduce((s, i) => s + (i.prev || 0), 0));
+      if (Math.abs(eCur) > 0.005 || (ePrev !== null && Math.abs(ePrev) > 0.005)) {
+        sec.items.push({ name: 'أثر تغير أسعار الصرف على النقدية', value: eCur, prev: ePrev });
+      }
+    }
+  });
+  cfTranslate(res.cf.items);
+  cfTranslate(res.cf.direct);
+
+  // المؤشرات: النسب لا تتأثر بالعملة، المبالغ فقط
+  (res.ratios || []).forEach(r => {
+    if (r.unit === 'مبلغ') { r.value = mul(r.value, c.closing); r.prev = mul(r.prev, p && p.closing); }
+  });
+
+  res.bs.notes = [fx.note].concat(prevMissing ? ['لا يوجد سعر صرف لسنة ' + (Number(year) - 1) + ' — أرقام المقارنة لا تظهر في العملة المترجمة.'] : [], res.bs.notes || []);
+  res.currency = { from: fx.from, to: fx.to, rate: c };
+  return res;
+}
+
+/* ================== الأرصدة التحليلية (عملاء، موردون، بنوك، أصول ثابتة) ================== */
+function getSubledger_(clientId, year) {
+  const sh = getSheetByNameSafe_(SpreadsheetApp.getActiveSpreadsheet(), SHEET_NAMES.SUB);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 9).getValues()
+    .filter(r => isClientYear_(r, clientId, year))
+    .map(r => ({ type: String(r[2]), tbCode: String(r[3]), code: String(r[4]), name: String(r[5]),
+                 debit: Number(r[6]) || 0, credit: Number(r[7]) || 0, notes: String(r[8] || '') }));
+}
+
+/* حساب الميزان ← [{code, name, raw}] للإيضاحات */
+function subledgerByAccount_(clientId, year) {
+  const out = {};
+  getSubledger_(clientId, year).forEach(r => {
+    (out[r.tbCode] = out[r.tbCode] || []).push({ code: r.code, name: r.name, raw: r.debit - r.credit });
+  });
+  return out;
+}
+
+/* يحفظ تحليل حساب واحد من الميزان (يستبدل تحليله السابق فقط) */
+function saveSubledger_(clientId, year, tbCode, type, rows) {
+  if (!clientId || !year || !tbCode) throw new Error('اختر العميل والسنة وحساب الميزان');
+  if (SUB_TYPES.indexOf(type) < 0) throw new Error('نوع التحليل غير صحيح');
+  const clean = (rows || []).filter(r => String(r.code || '').trim() || String(r.name || '').trim());
+  const seen = {};
+  clean.forEach(r => {
+    const k = String(r.code || '').trim();
+    if (k && seen[k]) throw new Error('الكود التحليلي مكرر: ' + k);
+    seen[k] = true;
+  });
+  const sh = ensureSheet_(SpreadsheetApp.getActiveSpreadsheet(), SHEET_NAMES.SUB, SUB_HEADERS);
+  const newRows = clean.map(r => [clientId, year, type, String(tbCode), String(r.code || '').trim(), String(r.name || '').trim(),
+                                  Number(r.debit) || 0, Number(r.credit) || 0, r.notes || '']);
+  replaceRows_(sh, r => isClientYear_(r, clientId, year) && String(r[3]) === String(tbCode), newRows);
+  return getSubledgerView_(clientId, year);
+}
+
+/* نوع التحليل المقترح لحساب الميزان من تصنيف حسابه المعياري (أو من اسمه إذا لم يُربط) */
+function suggestSubType_(acc) {
+  if (!acc) return '';
+  if (acc.isCash) return 'بنوك ونقدية';
+  if (acc.isReceivable) return 'عملاء';
+  if (acc.isPayable) return 'موردون';
+  if (acc.group === 'assetNC' && /أصول|أصل|سيار|مبان|مباني|أراض|أثاث|معدات|آلات|أجهزة|إهلاك/.test(acc.name)) return 'أصول ثابتة';
+  return '';
+}
+
+/**
+ * حسابات ميزان العميل مع التحليل المرتبط بكل حساب والمطابقة:
+ * رصيد الميزان (مدين − دائن) مقابل مجموع الأرصدة التحليلية والفرق بينهما.
+ */
+function getSubledgerView_(clientId, year) {
+  const tb = getTrialBalance_(clientId, year);
+  const coa = getCOA_();
+  const coaMap = {}; coa.forEach(c => coaMap[c.code] = c);
+  const toStd = mappedStd_(getMapping_(clientId), coaMap);
+  const rows = getSubledger_(clientId, year);
+
+  const accounts = [], byCode = {};
+  tb.forEach(t => {
+    if (!t.code) return;
+    if (!byCode[t.code]) {
+      const std = toStd[t.code] ? coaMap[toStd[t.code]] : null;
+      const cls = std ? Object.assign({ name: std.name }, classifyAccount_(std))
+                      : Object.assign({ name: t.name }, classifyAccount_({ code: t.code, name: t.name }));
+      byCode[t.code] = { code: t.code, name: t.name, tbBalance: 0, stdName: std ? std.name : '',
+                         suggestedType: suggestSubType_(cls), type: '', subTotal: 0, subCount: 0 };
+      accounts.push(byCode[t.code]);
+    }
+    byCode[t.code].tbBalance += (Number(t.debit) || 0) - (Number(t.credit) || 0);
+  });
+  rows.forEach(r => {
+    let a = byCode[r.tbCode];
+    if (!a) {   // تحليل لحساب لم يعد في الميزان
+      a = byCode[r.tbCode] = { code: r.tbCode, name: '(غير موجود في الميزان)', tbBalance: 0, stdName: '', suggestedType: '', type: '', subTotal: 0, subCount: 0, missing: true };
+      accounts.push(a);
+    }
+    a.type = r.type;
+    a.subTotal += r.debit - r.credit;
+    a.subCount++;
+  });
+  accounts.forEach(a => {
+    a.tbBalance = Math.round(a.tbBalance * 100) / 100;
+    a.subTotal = Math.round(a.subTotal * 100) / 100;
+    a.diff = Math.round((a.tbBalance - a.subTotal) * 100) / 100;
+  });
+  return { accounts: accounts, rows: rows, types: SUB_TYPES };
 }
 
 /* ================== دليل الحسابات (COA) ================== */
@@ -849,7 +1078,8 @@ function buildNotes_(d) {
   const notes = [];
   d.accs.filter(a => Math.abs(d.m.raw[a.code] || 0) > 0.0001).forEach(a => {
     const rows = Object.keys(byStd[a.code] || {}).map(k => byStd[a.code][k])
-      .map(r => ({ code: r.code, name: r.name, amount: signedValue_(a.kind, r.raw) }))
+      .map(r => ({ code: r.code, name: r.name, amount: signedValue_(a.kind, r.raw),
+                   sub: ((d.sub && d.sub[r.code]) || []).map(x => ({ code: x.code, name: x.name, amount: signedValue_(a.kind, x.raw) })) }))
       .filter(r => Math.abs(r.amount) > 0.0001)
       .sort((x, y) => String(x.code).localeCompare(String(y.code)));
     notes.push({
@@ -861,12 +1091,24 @@ function buildNotes_(d) {
   return notes;
 }
 
-function getNotes_(clientId, year) {
+/* to / overrideRate (اختياريان): ترجمة الإيضاحات لعملة أخرى بنفس أسعار القوائم */
+function getNotes_(clientId, year, to, overrideRate) {
   const d = loadYearData_(clientId, year);
+  d.sub = subledgerByAccount_(clientId, year);
   const client = getClients_().find(c => String(c.id) === String(clientId)) || {};
-  return { year: String(year),
+  const res = { year: String(year),
            clientName: client.name || '', currency: client.currency || '', endDate: client.endDate || '',
            notes: buildNotes_(d) };
+  const fx = fxContext_(client.currency, to, year, overrideRate);
+  if (fx) {
+    res.notes.forEach(n => {
+      const rate = n.stmt === 'الميزانية العمومية' ? fx.cur.closing : fx.cur.average;
+      n.total *= rate;
+      n.rows.forEach(r => { r.amount *= rate; r.sub.forEach(x => x.amount *= rate); });
+    });
+    res.currency = fx.to; res.fxNote = fx.note;
+  }
+  return res;
 }
 
 function computeStatements_(clientId, year) {

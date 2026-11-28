@@ -2,7 +2,7 @@
 /* ═══════════════════════════ CRM Console — client ═══════════════════════════ */
 
 /** Must match APP_VERSION in Code.gs. */
-const CLIENT_VERSION = '17';
+const CLIENT_VERSION = '18';
 
 // ───────── Translations (Arabic default, English toggle) ─────────
 const I18N = {
@@ -142,7 +142,15 @@ const I18N = {
     LateFallback: 'الفواتير بدون تاريخ تسليم', lf_due: 'يُحسب تأخيرها من تاريخ الاستحقاق', lf_none: 'لا تُعتبر متأخرة حتى إدخال تاريخ التسليم',
     deliveryMode: 'تحديث تاريخ التسليم فقط (رقم السند + رقم العميل + تاريخ التسليم)',
     imp_deliveryKey: 'رقم السند + رقم العميل + تاريخ التسليم',
-    tt_Invoice: 'فاتورة', tt_Payment: 'سداد قيمة', tt_Adjustment: 'تسوية بين العملاء', 'tt_Opening balance': 'رصيد افتتاحي',
+    tt_Invoice: 'فاتورة', tt_Payment: 'سداد قيمة', tt_Adjustment: 'تسوية بين العملاء', 'tt_Opening balance': 'رصيد افتتاحي', 'tt_Invoice adjustment': 'تعديل فاتورة',
+    invAdj: 'تعديل فاتورة', invAdjHint: 'زيادة أو تخفيض فاتورة سابقة (مثل رفض بعض الخدمات بعد مراجعة الفاتورة مع العميل). تُسجَّل حركة جديدة مرتبطة بالفاتورة الأصلية ولا تُعدَّل الفاتورة نفسها.',
+    iaInvoice: 'الفاتورة الأصلية', iaNo: 'رقم التعديل', iaDirection: 'نوع التعديل', iaIncrease: 'زيادة', iaDecrease: 'تخفيض',
+    iaNewNet: 'صافي الفاتورة بعد التعديل', iaReason: 'السبب / البيان', iaReasonHint: 'مثال: رفض خدمات الأشعة في المطالبة بعد المراجعة',
+    iaOriginal: 'قيمة الفاتورة الأصلية', iaAdjusted: 'تعديلات سابقة', iaNet: 'الصافي الحالي', iaHistory: 'تعديلات هذه الفاتورة',
+    iaPending: 'يوجد تعديل غير مرحّل على هذه الفاتورة بقيمة {a} (محسوب في الصافي الجديد)', iaNoInvoices: 'لا توجد فواتير مرحّلة لهذا العميل.',
+    iaPickInvoice: 'اختر العميل والفاتورة الأصلية', iaDebitNote: 'إشعار مدين — زيادة فاتورة', iaCreditNote: 'إشعار دائن — تخفيض فاتورة',
+    iaSummary: 'أثر التعديل على الفاتورة', iaBefore: 'صافي الفاتورة قبل التعديل', iaAfter: 'صافي الفاتورة بعد التعديل',
+    err_REASON_REQUIRED: 'اكتب سبب التعديل', err_ADJ_TOO_BIG: 'قيمة التخفيض أكبر من صافي الفاتورة', err_INVOICE_NOT_FOUND: 'الفاتورة الأصلية غير موجودة أو غير مرحّلة',
     invBatch: 'فواتير من Excel', invBatchTitle: 'إدخال فواتير جماعي من Excel', invTotal: 'إجمالي الصالح',
     invBatchHint: 'نزّل النموذج واملأه (سطر لكل فاتورة) ثم اختر الملف. الأعمدة الإلزامية: رقم العميل، رقم الفاتورة، التاريخ، المبلغ. العملة الفارغة = عملة العميل، وسعر الصرف الفارغ يُؤخذ من جدول العملات.',
     invTemplate: 'تنزيل النموذج', invValid: 'صالحة', invInvalid: 'بها أخطاء', invPostNow: 'ترحيل الفواتير مباشرة', invSaveN: 'حفظ {n} فاتورة',
@@ -321,7 +329,15 @@ const I18N = {
     LateFallback: 'Invoices without a delivery date', lf_due: 'Lateness counted from the due date', lf_none: 'Not late until a delivery date is entered',
     deliveryMode: 'Update delivery dates only (voucher + customer account + delivery date)',
     imp_deliveryKey: 'Voucher + Customer account + Delivery date',
-    tt_Invoice: 'Invoice', tt_Payment: 'Payment', tt_Adjustment: 'Adjustment between customers', 'tt_Opening balance': 'Opening balance',
+    tt_Invoice: 'Invoice', tt_Payment: 'Payment', tt_Adjustment: 'Adjustment between customers', 'tt_Opening balance': 'Opening balance', 'tt_Invoice adjustment': 'Invoice adjustment',
+    invAdj: 'Invoice adjustment', invAdjHint: 'Increase or decrease a previous invoice (e.g. services rejected after reviewing the invoice with the customer). A new transaction is recorded and linked to the original invoice; the invoice itself is not changed.',
+    iaInvoice: 'Original invoice', iaNo: 'Adjustment no.', iaDirection: 'Adjustment type', iaIncrease: 'Increase', iaDecrease: 'Decrease',
+    iaNewNet: 'Invoice net after adjustment', iaReason: 'Reason / description', iaReasonHint: 'e.g. radiology services rejected after claim review',
+    iaOriginal: 'Original invoice amount', iaAdjusted: 'Previous adjustments', iaNet: 'Current net', iaHistory: 'Adjustments of this invoice',
+    iaPending: 'An unposted adjustment of {a} exists on this invoice (included in the new net)', iaNoInvoices: 'No posted invoices for this customer.',
+    iaPickInvoice: 'Choose the customer and the original invoice', iaDebitNote: 'Debit note — invoice increase', iaCreditNote: 'Credit note — invoice decrease',
+    iaSummary: 'Effect on the invoice', iaBefore: 'Invoice net before adjustment', iaAfter: 'Invoice net after adjustment',
+    err_REASON_REQUIRED: 'Enter the reason for the adjustment', err_ADJ_TOO_BIG: 'The decrease is larger than the invoice net', err_INVOICE_NOT_FOUND: 'Original invoice not found or not posted',
     invBatch: 'Invoices from Excel', invBatchTitle: 'Bulk invoices from Excel', invTotal: 'Valid total',
     invBatchHint: 'Download the template, fill one row per invoice, then choose the file. Required: customer account, invoice number, date, amount. Empty currency = customer currency; empty rate = from the currencies table.',
     invTemplate: 'Download template', invValid: 'Valid', invInvalid: 'With errors', invPostNow: 'Post the invoices now', invSaveN: 'Save {n} invoice(s)',
@@ -474,7 +490,7 @@ function errText(e) {
   if (/is not a function/.test(msg)) return t('err_OUTDATED');
   const line = msg.match(/\b(LINE_ACCOUNT|LINE_AMOUNT): (\d+)/);
   if (line) return t('err_' + line[1]) + ' ' + line[2];
-  const det = msg.match(/\b(INVOICE_REQUIRED|DUPLICATE_CUSTOMER|OVER_ALLOCATED): (.+)$/);
+  const det = msg.match(/\b(INVOICE_REQUIRED|DUPLICATE_CUSTOMER|OVER_ALLOCATED|ADJ_TOO_BIG): (.+)$/);
   if (det) return t('err_' + det[1]) + ' — ' + det[2];
   const code = (msg.match(/\b[A-Z][A-Z_]{4,}\b/) || [])[0];
   return code && I18N.en['err_' + code] ? t('err_' + code) : msg.replace(/^(Exception|Error):\s*/, '');
@@ -936,10 +952,13 @@ const LISTS = {
       { k: 'postStatus', l: t('f_postStatus'), f: statusPill, x: r => t(r.postStatus) }],
     select: r => can('post') && r.postStatus === 'Draft' && !r.batchId,
     actions: r => {
-      const dlv = +r.debitMST > 0 && can('edit') ? `<button data-act="rowDelivery" title="${t('setDelivery')}">📦</button>` : '';
+      const dlv = +r.debitMST > 0 && r.type !== 'Invoice adjustment' && can('edit') ? `<button data-act="rowDelivery" title="${t('setDelivery')}">📦</button>` : '';
       if (r.batchId) return dlv + (hasPage('adjustments') ? `<button data-act="openAdj" data-id="${esc(r.batchId)}" title="${t('openAdj')}">⚖</button>` : '');
       const draft = r.postStatus === 'Draft';
-      return dlv + (draft && (r.payMethod ? hasPage('receipts') && can('edit', 'receipts') : can('edit')) ? `<button data-act="rowEdit" title="${t('edit')}">✎</button>` : '') +
+      const isAdj = r.type === 'Invoice adjustment' && r.refInvoice;
+      const ia = !isAdj && +r.debitMST > 0 && /invoice|فاتور/i.test(r.type || '') && r.postStatus === 'Posted' && can('add')
+        ? `<button data-act="rowInvAdj" title="${t('invAdj')}">±</button>` : isAdj ? `<button data-act="rowIaPrint" title="${t('print')}">🖨</button>` : '';
+      return dlv + ia + (draft && (r.payMethod ? hasPage('receipts') && can('edit', 'receipts') : can('edit')) ? `<button data-act="rowEdit" title="${t('edit')}">✎</button>` : '') +
         (draft && can('post') ? `<button data-act="rowPost" title="${t('post')}">⇪</button>` : '') +
         (!draft && S.user.isAdmin ? `<button data-act="rowUnpost" title="${t('unpost')}">↺</button>` : '') +
         ((draft || S.user.isAdmin) && can('delete') ? `<button data-act="rowDelete" title="${t('del')}">🗑</button>` : '');
@@ -1164,6 +1183,122 @@ function openForm(entity, rec, isNew) {
     </form>`, entity === 'Users');
 }
 
+// ───────── Invoice adjustment (increase / decrease a previous invoice) ─────────
+/** opts: { account, invoice } for a new adjustment, or { row } to edit an unposted one. */
+/** Keeps a customer selectable even if the lookups were loaded before it was added. */
+const withAcc = (list, acc) => !acc || list.some(x => x[0] === acc) ? list : [[acc, acc]].concat(list);
+function openInvAdj(o) {
+  o = o || {};
+  const r = o.row || {}, editing = !!o.row;
+  const inc = editing ? +r.debitMST > 0 : true;
+  S.ia = { rowId: r.rowId || '', invoices: [], invoice: r.refInvoice || o.invoice || '' };
+  openDrawer(`
+    <div class="drawer-head"><h2>${editing ? '✎ ' : '± '}${t('invAdj')}${editing ? ' — ' + esc(r.voucher) : ''}</h2><button class="icon-button" data-act="closeDrawer" aria-label="${t('close')}">×</button></div>
+    <p class="subtitle">${t('invAdjHint')}</p>
+    <form class="form-panel" id="iaForm" style="padding:12px 0 0">
+      <div class="form-grid">
+        <label class="field span2">${t('f_account')} <span class="req">*</span><select name="account" required ${editing ? 'disabled' : ''}><option value=""></option>${opts(withAcc(customerOpts(), r.account || o.account), r.account || o.account || '')}</select></label>
+        <label class="field span2">${t('iaInvoice')} <span class="req">*</span><select name="invoice" required ${editing ? 'disabled' : ''}><option value=""></option></select></label>
+      </div>
+      <div id="iaInfo"></div>
+      <div class="form-grid">
+        <label class="field">${t('f_date')} <span class="req">*</span><input type="date" name="date" value="${esc(r.date || today())}" required></label>
+        <label class="field">${t('iaNo')}<input name="voucher" value="${esc(r.voucher || '')}" placeholder="${t('autoNo')}"></label>
+        <div class="field span2">${t('iaDirection')} <span class="req">*</span>
+          <div class="seg"><label><input type="radio" name="dir" value="increase" ${inc ? 'checked' : ''}><span>＋ ${t('iaIncrease')}</span></label>
+          <label><input type="radio" name="dir" value="decrease" ${inc ? '' : 'checked'}><span>－ ${t('iaDecrease')}</span></label></div></div>
+        <label class="field">${t('amount')} (${esc(localCur())}) <span class="req">*</span><input name="amount" type="text" inputmode="decimal" data-num required value="${esc(fmtInputNum(Math.abs((+r.debitMST || 0) - (+r.creditMST || 0)) || ''))}"></label>
+        <div class="field"><span>${t('iaNewNet')}</span><b id="iaNewNet" class="ia-net" dir="ltr">—</b></div>
+        <label class="field span2">${t('iaReason')} <span class="req">*</span><textarea name="description" required placeholder="${t('iaReasonHint')}">${esc(r.description || '')}</textarea></label>
+      </div>
+      ${can('post') ? `<label class="check"><input type="checkbox" name="post">${t('postNow')}</label>` : ''}
+      <div class="form-actions"><button type="button" class="button-ghost" data-act="closeDrawer">${t('cancel')}</button><button class="button-primary" type="submit">${t('save')}</button></div>
+    </form>`, true);
+  const acc = r.account || o.account;
+  if (acc) iaLoad(acc);
+}
+async function iaLoad(account) {
+  const f = $('#iaForm'), sel = f.elements.invoice;
+  S.ia.invoices = []; $('#iaInfo').innerHTML = ''; iaCalc();
+  if (!account) { sel.innerHTML = '<option value=""></option>'; enhance(f); return; }
+  const r = await call('getInvoicesForAdjustment', account, S.ia.rowId);
+  if (!$('#iaForm')) return;
+  S.ia.invoices = r.invoices; S.ia.currency = r.currency;
+  sel.innerHTML = '<option value=""></option>' + opts(r.invoices.map(i => [i.voucher, `${i.voucher} — ${i.date} — ${money(i.net)}`]), S.ia.invoice);
+  sel.dispatchEvent(new Event('change', { bubbles: true })); // refresh the searchable dropdown label
+  if (!r.invoices.length) $('#iaInfo').innerHTML = `<div class="panel notice">${t('iaNoInvoices')}</div>`;
+  iaShow();
+}
+function iaShow() {
+  const f = $('#iaForm'); if (!f) return;
+  const inv = S.ia.invoices.find(i => String(i.voucher) === f.elements.invoice.value);
+  S.ia.inv = inv || null;
+  const box = $('#iaInfo');
+  if (!inv) { if (S.ia.invoices.length) box.innerHTML = ''; iaCalc(); return; }
+  const cc = esc(S.ia.currency), mini = (l, v, cls) => `<div><span>${l}</span><b dir="ltr" class="${cls || ''}">${money(v)}</b></div>`;
+  box.innerHTML = `<div class="panel ia-box">
+      <div class="mini-stats ob-mini">${mini(t('iaOriginal'), inv.original)}${mini(t('iaAdjusted'), inv.adjusted, inv.adjusted < 0 ? 'neg' : '')}
+        ${mini(t('iaNet'), inv.net)}${mini(t('paid'), inv.paid, 'pos')}${mini(t('remaining'), inv.remaining)}</div>
+      <small class="muted">${esc(inv.date)}${inv.deliveryDate ? ' · ' + t('f_deliveryDate') + ': ' + esc(inv.deliveryDate) : ''} · ${cc}${inv.description ? ' · ' + esc(inv.description) : ''}</small>
+      ${inv.pending ? `<div class="notice" style="margin-top:8px">⏳ ${t('iaPending', { a: money(inv.pending) })}</div>` : ''}
+      ${inv.history.length ? `<h3 class="section-title" style="margin:12px 0 6px;font-size:12px">${t('iaHistory')}</h3>
+        <div class="table-wrap"><table class="cards"><thead><tr><th>${t('iaNo')}</th><th>${t('f_date')}</th><th class="num">${t('amount')}</th><th>${t('iaReason')}</th><th>${t('f_postStatus')}</th></tr></thead>
+        <tbody>${inv.history.map(h => `<tr><td data-l="${t('iaNo')}">${esc(h.voucher)}</td><td data-l="${t('f_date')}">${esc(h.date)}</td><td class="num" data-l="${t('amount')}">${numCell(h.amount)}</td>
+          <td data-l="${t('iaReason')}">${esc(h.description)}</td><td data-l="${t('f_postStatus')}">${statusPill(h.postStatus)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    </div>`;
+  iaCalc();
+}
+function iaCalc() {
+  const f = $('#iaForm'), out = $('#iaNewNet'); if (!f || !out) return;
+  const inv = S.ia && S.ia.inv, amt = parseNum(f.elements.amount.value), inc = f.elements.dir.value === 'increase';
+  if (!inv || !amt) { out.textContent = '—'; out.className = 'ia-net'; return; }
+  const n = inv.net + inv.pending + (inc ? amt : -amt);
+  out.textContent = money(n) + ' ' + S.ia.currency;
+  out.className = 'ia-net ' + (n < 0 ? 'neg' : inc ? 'up' : 'down');
+}
+async function submitInvAdj(form) {
+  const E = form.elements;
+  const inv = S.ia.inv, amt = parseNum(E.amount.value), dir = E.dir.value;
+  if (!E.account.value || !inv) { toast(t('iaPickInvoice'), 'error'); return; }
+  if (!(amt > 0)) { toast(t('err_REQUIRED_FIELDS'), 'error'); E.amount.focus(); return; }
+  if (!E.description.value.trim()) { toast(t('err_REASON_REQUIRED'), 'error'); E.description.focus(); return; }
+  if (dir === 'decrease' && amt > inv.net + inv.pending + 0.005) { toast(t('err_ADJ_TOO_BIG') + ' — ' + money(inv.net + inv.pending), 'error'); return; }
+  const b = form.querySelector('button[type=submit]'); b.disabled = true;
+  try {
+    const r = await call('saveInvoiceAdjustment', { rowId: S.ia.rowId, account: E.account.value, invoice: inv.voucher, date: E.date.value,
+      voucher: E.voucher.value.trim(), direction: dir, amount: amt, description: E.description.value.trim(), post: E.post ? E.post.checked : false });
+    toast(t('saved') + ' — ' + r.voucher + ' · ' + t('iaNewNet') + ': ' + money(r.newNet));
+    closeDrawer();
+    if (S.view === 'transactions') reload();
+    printInvAdj(r.rowId);
+  } catch (e) { b.disabled = false; }
+}
+async function printInvAdj(rowId) {
+  const d = await call('getInvoiceAdjustment', rowId);
+  askPrint(() => invAdjDoc(d), 'portrait');
+}
+/** Printable debit / credit note for an invoice adjustment. */
+function invAdjDoc(d) {
+  S.lastSettings = d.settings;
+  const tx = d.tx, c = d.customer || {}, inv = d.invoice, cc = d.currency || localCur();
+  const amt = (+tx.debitMST || 0) - (+tx.creditMST || 0), inc = amt > 0;
+  const kv = (k, v) => v !== '' && v != null ? `<tr><td class="k">${esc(k)}</td><td colspan="3">${v}</td></tr>` : '';
+  const thisPosted = tx.postStatus === 'Posted';
+  const before = inv ? inv.net - (thisPosted ? amt : 0) : 0;
+  return companyHeader(t(inc ? 'iaDebitNote' : 'iaCreditNote'), [[t('iaNo'), tx.voucher], [t('f_date'), tx.date], [t('f_status'), t(tx.postStatus || 'Posted')]]) +
+    (tx.postStatus === 'Draft' ? `<p><span class="stamp">${t('Draft')}</span></p>` : '') +
+    `<table class="dkv">
+      ${kv(t('f_name'), `<b>${esc(c.name || '')}</b> (${esc(tx.account)})`)}
+      ${kv(t('iaInvoice'), `<b>${esc(tx.refInvoice)}</b>${inv ? ' — ' + esc(inv.date) : ''}`)}
+      ${kv(t('iaDirection'), t(inc ? 'iaIncrease' : 'iaDecrease'))}
+      ${kv(t('iaReason'), esc(tx.description))}
+    </table>
+    ${inv ? `<h2>${t('iaSummary')}</h2>${printTableHtml([{ k: 'l', l: '' }, { k: 'v', l: t('amount') + ' ' + cc, num: true }], [
+      { l: t('iaOriginal'), v: inv.original }, { l: t('iaBefore'), v: before },
+      { l: t(inc ? 'iaIncrease' : 'iaDecrease'), v: amt }, { l: t('iaAfter'), v: before + amt }])}` : ''}
+    <table class="sign"><tr><td><span>${t('preparedBy')}: ${esc(tx.createdByName || '')}</span></td><td><span>${t('accountant')}</span></td><td><span>${t('customerSign')}</span></td></tr></table>`;
+}
+
 // ───────── Bulk invoices from Excel (transactions page) ─────────
 const INV_COLS = [
   ['account', 'Customer account', ['customeraccount', 'account', 'customer', 'رقمالعميل', 'العميل', 'كودالعميل']],
@@ -1248,7 +1383,7 @@ async function invSave() {
 
 /** Transaction types: invoice / payment / adjustment between customers / opening balance (old values stay selectable). */
 function txTypeOpts() {
-  const list = S.lookups.transactionTypes.slice();
+  const list = S.lookups.transactionTypes.filter(x => x !== 'Invoice adjustment'); // has its own form
   const cur = FORM && FORM.rec && FORM.rec.type;
   if (cur && list.indexOf(cur) < 0) list.push(cur);
   return list.map(x => [x, I18N.en['tt_' + x] ? t('tt_' + x) : x]);
@@ -1474,6 +1609,7 @@ const VIEWS = {
 
   transactions() {
     setContent(heading('transactions', [can('post') && btn('postSelected', '⇪ ' + t('postSelected'), 'button-ghost'),
+      can('add') && btn('invAdj', '± ' + t('invAdj'), 'button-ghost'),
       can('add') && btn('invBatch', '📥 ' + t('invBatch'), 'button-ghost'),
       can('add') && btn('newTx', '＋ ' + t('addTransaction')), exportBtn(), btn('print', '🖨 ' + t('print'), 'button-ghost')]) + listBlock('transactions'));
     loadList('transactions');
@@ -2748,6 +2884,9 @@ const ACT = {
     enhance(box.lastElementChild);
   },
   rcAddLine() { rcAddLine(''); },
+  invAdj() { openInvAdj({ account: (listState('transactions').filters || {}).account || '' }); },
+  rowInvAdj(el) { const { row } = rowOf(el); openInvAdj({ account: row.account, invoice: row.voucher }); },
+  rowIaPrint(el) { printInvAdj(rowOf(el).row.rowId); },
   rcDelLine(el) { el.closest('.rc-line').remove(); rcRenumber(); rcSum(); },
   adjDelLine(el) { el.closest('.adj-line').remove(); if (!$$('#adjLines .adj-line').length) ACT.adjAddLine(); adjRenumber(); adjTotals(); },
   async adjPost(el) { await call('postAdjustment', el.dataset.id, false); toast(t('adjPosted')); loadList('adjustments'); },
@@ -2780,6 +2919,7 @@ const ACT = {
   rowEdit(el) {
     const { view, row } = rowOf(el);
     if (LISTS[view].entity === 'Transactions' && row.payMethod) editReceipt(row.rowId); // receipts keep their invoice links
+    else if (LISTS[view].entity === 'Transactions' && row.type === 'Invoice adjustment' && row.refInvoice) openInvAdj({ row });
     else openForm(LISTS[view].entity, row, false);
   },
   async rowDelete(el) {
@@ -2882,6 +3022,7 @@ document.addEventListener('input', e => {
       adjTotals();
       return;
     }
+    if (e.target.form && e.target.form.id === 'iaForm') { iaCalc(); return; }
     if (e.target.classList.contains('rc-total')) rcDistribute(e.target.closest('.rc-line'), parseNum(e.target.value));
     else if (e.target.dataset.aamt !== undefined || (e.target.name === 'onAccount' && e.target.closest('#rcLines'))) rcSum();
     if (FORM && FORM.entity === 'Transactions' && e.target.form && e.target.form.id === 'recForm') txFormCalc(e.target.form, e.target.name);
@@ -2919,6 +3060,13 @@ document.addEventListener('change', e => {
   if (e.target.matches('input[data-permcol]')) {
     const c = e.target.dataset.permcol, on = e.target.checked;
     $$(`table.perm input[data-perm="${c}"]`).forEach(i => { i.checked = on; i.dispatchEvent(new Event('change', { bubbles: true })); });
+    return;
+  }
+  if (e.target.form && e.target.form.id === 'iaForm') {
+    const n = e.target.name;
+    if (n === 'account') { S.ia.invoice = ''; iaLoad(e.target.value); }
+    else if (n === 'invoice') iaShow();
+    else if (n === 'dir') iaCalc();
     return;
   }
   if (e.target.form && e.target.form.id === 'rcForm') {
@@ -2965,6 +3113,7 @@ document.addEventListener('submit', async e => {
   if (e.target.id === 'loginForm') doLogin(e.target);
   else if (e.target.id === 'recForm') submitForm(e.target);
   else if (e.target.id === 'rcForm') submitReceipt(e.target);
+  else if (e.target.id === 'iaForm') submitInvAdj(e.target);
   else if (e.target.id === 'adjForm') submitAdj(e.target);
   else if (e.target.id === 'dlvForm') saveDelivery(e.target);
   else if (e.target.id === 'msgForm') submitMessage(e.target);

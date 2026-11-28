@@ -422,6 +422,15 @@
   .bubble-body { font-size: 12px; color: var(--text); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 
   .alloc-box { border: 1px solid var(--border); border-radius: 7px; padding: 10px; background: var(--page); }
+  .seg { display: inline-flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .seg label { cursor: pointer; position: relative; } .seg input { position: absolute; inset: 0; width: 1px !important; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
+  .seg span { display: inline-block; padding: 8px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-weight: 600; }
+  .seg input:checked + span { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
+  .seg input:focus-visible + span { outline: 2px solid var(--accent); }
+  .ia-net { font-size: 17px; padding-top: 8px; } .ia-net.up { color: var(--amber); } .ia-net.down { color: var(--green); }
+  .ia-box { padding: 12px; margin: 4px 0 14px; min-width: 0; }
+  #iaInfo { min-width: 0; max-width: 100%; } .ia-box .table-wrap { max-width: 100%; overflow-x: auto; }
+  .ia-box .mini-stats { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
   .rc-lines { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .rc-line, .rc-line .alloc-box { min-width: 0; }
   .rc-line { border: 1px solid var(--border); border-radius: 9px; padding: 10px; background: var(--surface); }

@@ -36,7 +36,9 @@ const SCHEMA = {
     // Delivery to the customer (v13): days late are counted from here, the due date only marks the revenue period.
     ['deliveryDate', 'Delivery date'],
     // One collection receipt for several customers (v16): its lines share the voucher and this id.
-    ['receiptGroup', 'Receipt group']
+    ['receiptGroup', 'Receipt group'],
+    // Invoice adjustment (v18): the original invoice an increase / decrease belongs to.
+    ['refInvoice', 'Original invoice']
   ],
   CustomerGroups: [['groupId', 'GroupId'], ['groupName', 'GroupName']],
   Users: [
@@ -93,7 +95,7 @@ const PAGE_ACTIONS = {
 const ENTITY_PAGE = { Customers: 'customers', Transactions: 'transactions', CustomerGroups: 'groups', FollowUps: 'followup', Users: 'users', Currencies: 'currencies', Adjustments: 'adjustments' };
 
 /** Must match CLIENT_VERSION in Script.html — a mismatch means Code.gs was not updated/deployed. */
-const APP_VERSION = '17';
+const APP_VERSION = '18';
 function getVersion() { return APP_VERSION; }
 /** Public branding for the sign-in screen (no login needed, nothing sensitive). */
 function getBranding() {
@@ -1396,6 +1398,98 @@ function saveReceipt(token, r) {
   });
 }
 
+// ───────────────────────────── Invoice adjustments ─────────────────────────────
+/**
+ * Posted invoices of a customer with their original amount, adjustments so far, net, paid and remaining (local currency),
+ * plus the adjustment history of each — for the "Invoice adjustment" form.
+ */
+function getInvoicesForAdjustment(token, account, excludeRowId) {
+  const user = auth_(token, 'transactions');
+  assertCustomerVisible_(user, account);
+  const L = ledger_(user, '9999-12-31', getSettings_().LocalCurrency);
+  const hist = {}, pendingDec = {};
+  readTable('Transactions').forEach(function (t) {
+    if (t.isDeleted || t.account !== account || !isInvAdj_(t)) return;
+    const net = round2_((+t.debitMST || 0) - (+t.creditMST || 0));
+    (hist[t.refInvoice] = hist[t.refInvoice] || []).push({ rowId: t.rowId, voucher: t.voucher, date: t.date, amount: net,
+      description: t.description, postStatus: t.postStatus });
+    if (t.postStatus === 'Draft' && t.rowId !== excludeRowId) pendingDec[t.refInvoice] = round2_((pendingDec[t.refInvoice] || 0) + net);
+  });
+  const rows = L.invoices.filter(function (i) { return i.account === account && isInvoice_(i); }).map(function (i) {
+    return { voucher: i.voucher, date: i.date, deliveryDate: i.deliveryDate, dueDate: i.dueDate, description: i.description,
+      original: round2_(i.amount - (i.adjusted || 0)), adjusted: i.adjusted || 0, net: i.amount, paid: round2_(i.amount - i.remaining),
+      remaining: i.remaining, pending: pendingDec[i.voucher] || 0, history: (hist[i.voucher] || []).sort(function (a, b) { return a.date < b.date ? -1 : 1; }) };
+  }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+  return { invoices: rows, currency: L.fx.local, customer: L.cmap[account] };
+}
+
+function nextInvAdjNo_() {
+  let max = 0;
+  readTable('Transactions').forEach(function (t) {
+    const m = String(t.voucher || '').match(/^IA-(\d+)$/);
+    if (m) max = Math.max(max, +m[1]);
+  });
+  return 'IA-' + ('00000' + (max + 1)).slice(-6);
+}
+
+/**
+ * Invoice adjustment: increases (debit) or decreases (credit) a previous invoice, e.g. services rejected after review.
+ * a: { rowId (edit a draft), account, invoice, date, voucher, direction: 'increase'|'decrease', amount (local currency), description, post }
+ */
+function saveInvoiceAdjustment(token, a) {
+  const user = auth_(token, 'transactions');
+  const editing = !!a.rowId;
+  requireAction_(user, editing ? 'edit' : 'add', 'transactions');
+  const post = !!a.post;
+  if (post) requireAction_(user, 'post', 'transactions');
+  const amount = round2_(Math.abs(toNum_(a.amount)));
+  if (!a.account || !a.invoice || !a.date || !(amount > 0) || ['increase', 'decrease'].indexOf(a.direction) < 0) throw new Error('REQUIRED_FIELDS');
+  if (!String(a.description || '').trim()) throw new Error('REASON_REQUIRED');
+  assertCustomerVisible_(user, a.account);
+  return withLock_(function () {
+    let existing = null;
+    if (editing) {
+      existing = getById_('Transactions', a.rowId);
+      if (existing.isDeleted || !isInvAdj_(existing)) throw new Error('NOT_FOUND');
+      if (existing.postStatus !== 'Draft') throw new Error('POSTED_LOCKED');
+      assertCustomerVisible_(user, existing.account);
+    }
+    const info = getInvoicesForAdjustment(token, a.account, editing ? a.rowId : '');
+    const inv = info.invoices.filter(function (i) { return String(i.voucher) === String(a.invoice); })[0];
+    if (!inv) throw new Error('INVOICE_NOT_FOUND');
+    // A decrease cannot take the invoice below zero (counting other unposted adjustments of it).
+    if (a.direction === 'decrease' && amount > round2_(inv.net + inv.pending) + 0.005) throw new Error('ADJ_TOO_BIG: ' + fmtInt_(inv.net + inv.pending));
+    const src = readTable('Transactions').filter(function (t) { return !t.isDeleted && t.account === a.account && String(t.voucher) === String(a.invoice) && isInvoice_(t); })[0] || {};
+    const voucher = String(a.voucher || '').trim() || (existing ? existing.voucher : nextInvAdjNo_());
+    if (readTable('Transactions').some(function (t) { return !t.isDeleted && String(t.voucher) === voucher && t.rowId !== a.rowId; })) throw new Error('DUPLICATE_ID');
+    const now = new Date(), who = user.fullName || user.username;
+    const exchange = +src.exchange || 1, inc = a.direction === 'increase';
+    const tx = {
+      voucher: voucher, type: INV_ADJ, account: a.account, date: a.date, description: String(a.description).trim(), refInvoice: String(a.invoice),
+      dueDate: src.dueDate || '', deliveryDate: src.deliveryDate || '', currency: src.currency || info.currency, exchange: exchange,
+      amountCur: round2_((inc ? -amount : amount) / exchange), debitMST: inc ? amount : 0, creditMST: inc ? 0 : amount,
+      updatedByName: who, updatedAt: now, isDeleted: false, postStatus: post ? 'Posted' : 'Draft', postedBy: post ? who : '', postedAt: post ? now : ''
+    };
+    if (existing) updateRow_('Transactions', existing._row, tx);
+    else {
+      Object.assign(tx, { rowId: Utilities.getUuid(), userAdd: user.username, createdById: user.userId, createdByName: who, createdAt: now });
+      appendRows('Transactions', [tx]);
+    }
+    return { rowId: existing ? existing.rowId : tx.rowId, voucher: voucher, newNet: round2_(inv.net + inv.pending + (inc ? amount : -amount)), postStatus: tx.postStatus };
+  });
+}
+
+/** Data for printing an invoice adjustment notice. */
+function getInvoiceAdjustment(token, rowId) {
+  const user = auth_(token, 'transactions');
+  const t = getById_('Transactions', rowId);
+  if (!isInvAdj_(t)) throw new Error('NOT_FOUND');
+  assertCustomerVisible_(user, t.account);
+  const info = getInvoicesForAdjustment(token, t.account, '');
+  return { tx: t, customer: info.customer, invoice: info.invoices.filter(function (i) { return String(i.voucher) === String(t.refInvoice); })[0] || null,
+    currency: info.currency, settings: publicSettings_() };
+}
+
 /** Everything needed to print / edit a receipt voucher (all customers of a multi-customer receipt). */
 function getReceipt(token, rowId) {
   const user = auth_(token, 'receipts');
@@ -1826,9 +1920,10 @@ function ledger_(user, asOf, display) {
       return a.date < b.date ? -1 : a.date > b.date ? 1 : (b.dr - a.dr);
     });
     const terms = +cmap[acc].termsDays || 0;
-    const invs = [], credits = [];
+    const invs = [], credits = [], adjs = [];
     list.forEach(function (t) {
       const net = round2_(t.dr - t.cr);
+      if (isInvAdj_(t)) { adjs.push(t); return; } // applied to the original invoice below
       if (net > 0) {
         const ex = expectedDate_(t, terms, lateRule);
         invs.push({
@@ -1837,6 +1932,26 @@ function ledger_(user, asOf, display) {
           amount: net, remaining: net, paidDate: '', lastPaymentDate: '', payments: []
         });
       } else if (net < 0) credits.push({ t: t, total: -net, left: -net });
+    });
+    // Invoice adjustments change the original invoice's amount (increase or decrease) before any payment is applied.
+    adjs.forEach(function (t) {
+      const net = round2_(t.dr - t.cr);
+      const inv = invs.filter(function (i) { return String(i.voucher) === String(t.refInvoice); })[0];
+      if (!inv) { // original not found (deleted / not posted): behaves like a normal debit or credit
+        if (net > 0) {
+          const ex = expectedDate_(Object.assign({}, t, { type: 'Invoice' }), terms, lateRule);
+          invs.push({ account: acc, voucher: t.voucher, type: t.type, date: t.date, description: t.description, dueDate: t.dueDate || '',
+            deliveryDate: t.deliveryDate || '', expDate: ex.date, basis: ex.basis, amount: net, remaining: net, paidDate: '', lastPaymentDate: '', payments: [] });
+        } else if (net < 0) credits.push({ t: t, total: -net, left: -net });
+        return;
+      }
+      inv.adjusted = round2_((inv.adjusted || 0) + net);
+      inv.amount = round2_(inv.amount + net); inv.remaining = round2_(inv.remaining + net);
+      if (inv.amount < 0) { // reduced below zero: the extra is a credit for the customer
+        const extra = -inv.amount;
+        inv.amount = 0; inv.remaining = 0;
+        credits.push({ t: t, total: extra, left: extra });
+      }
     });
     const apply = function (inv, c, a, linked) {
       a = round2_(a);
@@ -1890,7 +2005,9 @@ function expectedDate_(t, terms, rule) {
 const expOut_ = function (d) { return d === NEVER ? '' : d; };
 
 /** Customer transactions are invoices, payments or adjustments (plus Opening balance). Lateness applies to invoices only. */
-const TX_TYPES = ['Invoice', 'Payment', 'Adjustment', 'Opening balance'];
+const TX_TYPES = ['Invoice', 'Payment', 'Adjustment', 'Opening balance', 'Invoice adjustment'];
+const INV_ADJ = 'Invoice adjustment';
+function isInvAdj_(t) { return t.type === INV_ADJ && !!t.refInvoice; }
 function isInvoice_(t) { return !t.batchId && !isOpening_(t) && /invoice|فاتور/i.test(String(t.type || '')); }
 
 /** Transactions of type "Opening balance" always feed the opening balance column. */

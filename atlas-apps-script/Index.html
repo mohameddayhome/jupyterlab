@@ -485,6 +485,12 @@
   .chart-card.add-card:hover .kpi-add-btn{color:var(--accent)}
   .kpi.add-card,.chart-card.add-card{display:none}
   .print-header{display:none}
+  .filter select.date-mode{width:auto;flex:0 0 auto;min-width:0;border-radius:0 !important;font:600 10px var(--font-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);background:transparent;border:none;border-bottom:1px dashed var(--line-strong);padding:0 2px;cursor:pointer;outline:none;margin-inline-start:auto;margin-inline-end:6px}
+  .filter select.date-mode:hover{color:var(--accent);border-bottom-color:var(--accent)}
+  .logo-box{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px dashed var(--line-strong);border-radius:calc(var(--radius) * .5);padding:10px 12px;margin-bottom:6px;background:var(--soft-bg)}
+  .logo-box img{max-height:44px;max-width:180px;object-fit:contain;background:#fff;border-radius:4px;padding:3px}
+  .logo-box .logo-empty{font-size:12px;color:var(--muted);flex:1}
+  .logo-box .ghost{padding:5px 10px}
   .print-sections{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;margin:4px 0 12px;font-size:13px}
   .print-sections label{display:flex;align-items:center;gap:8px;cursor:pointer}
   .print-sections input{accent-color:var(--accent);width:16px;height:16px}
@@ -509,6 +515,7 @@
     .ph-top{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:9.5px;color:var(--muted)}
     .ph-brand{font:800 13px var(--font-display);color:var(--ink);letter-spacing:-.01em}
     .ph-brand span{color:var(--accent)}
+    .ph-logo{max-height:15mm;max-width:65mm;object-fit:contain;display:block}
     .ph-title{font:700 19px var(--font-display);margin:3px 0 2px;color:var(--ink);letter-spacing:-.01em}
     .ph-meta{font-size:9.5px;color:var(--ink-soft)}
     .ph-filters{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
@@ -706,6 +713,16 @@
   <form id="printForm" novalidate>
     <div class="chart-title" data-i18n="printTitle">طباعة التقرير</div>
     <div class="chart-sub" data-i18n="printHint"></div>
+    <div class="calc-field"><span data-i18n="logoTitle">شعار الشركة</span>
+      <div class="logo-box">
+        <img id="logoPreview" alt="" hidden />
+        <span class="logo-empty" id="logoEmpty" data-i18n="logoNone"></span>
+        <button type="button" class="ghost" id="logoUploadBtn" data-i18n="logoUpload">رفع شعار</button>
+        <button type="button" class="ghost" id="logoRemoveBtn" data-i18n="logoRemove" hidden>إزالة</button>
+        <input type="file" id="logoInput" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden />
+      </div>
+      <span class="chart-sub" data-i18n="logoHint" style="text-transform:none;letter-spacing:0"></span>
+    </div>
     <label class="calc-field"><span data-i18n="printReportTitle">عنوان التقرير</span><input type="text" id="printTitleInput" autocomplete="off" /></label>
     <div class="print-sections">
       <label><input type="checkbox" value="kpis" checked /> <span data-i18n="printSecKpis"></span></label>
@@ -859,7 +876,7 @@ const I18N = {
     calcBtn:'ƒx عمود محسوب', calcTitle:'عمود محسوب', calcHint:'أنشئ عمودًا جديدًا من عمودين رقميين أو عمود ورقم ثابت',
     calcName:'اسم العمود', calcConstPh:'الرقم الثابت', calcConstOpt:'رقم ثابت…', close:'إغلاق', calcAdd:'إضافة العمود',
     calcNeedNum:'لا توجد أعمدة رقمية في البيانات.', calcNeedName:'اكتب اسمًا للعمود.', calcNameTaken:'يوجد عمود بهذا الاسم.',
-    calcNeedConst:'اكتب الرقم الثابت.', calcExample:'مثال: ', calcDefaultName:'{a} {op} {b}', calcRemove:'حذف العمود', calcAdded:'تمت إضافة العمود «{n}» وحفظه تلقائيًا.', calcSavedNote:'الأعمدة المحسوبة تُحفظ تلقائيًا وتُطبَّق على أي ملف يحتوي نفس الأعمدة.', calcSkipped:'محفوظ، لكن أعمدته غير موجودة في هذا الملف', calcExists:'الملف يحتوي عمودًا بنفس الاسم، فتُستخدم قيمه كما هي', layoutsBtn:'▦ التخطيطات', layoutsTitle:'قوالب التخطيط', layoutsHint:'احفظ المؤشرات والرسوم والفلاتر والجداول الحالية كقالب، وطبّقه على أي ملف.', layoutNamePh:'اسم القالب (مثال: تقرير المبيعات الشهري)', layoutSave:'حفظ التخطيط الحالي', layoutApply:'تطبيق', layoutDefault:'افتراضي', layoutMakeDefault:'اجعله القالب الافتراضي', layoutDelete:'حذف القالب', layoutMeta:'{k} مؤشر · {c} رسم · {f} فلتر', layoutDefaultNote:'القالب الافتراضي ★ يُطبَّق تلقائيًا عند رفع أي ملف جديد.', layoutEmpty:'لا توجد قوالب محفوظة بعد.', layoutNeedName:'اكتب اسمًا للقالب.', layoutSaved:'تم حفظ القالب «{n}».', layoutUpdated:'تم تحديث القالب «{n}».', layoutApplied:'تم تطبيق القالب «{n}».', layoutAppliedSkip:'تم تطبيق القالب «{n}»، وتُرك {s} عنصر لأن أعمدته غير موجودة في هذا الملف.', tPie:'دائري بقيمة', tBox:'صندوقي (Boxplot)', splitNone:'بدون تقسيم', splitBy:'تقسيم حسب', histLayer:'متداخل', histStack:'مكدّس', distOfBy:'توزيع {v} حسب {c}', freqBinSplit:'التكرار حسب الفئة · {mode}', binRange:'{a} – {b}', printBtn:'طباعة / PDF', printTitle:'طباعة التقرير', printHint:'ورق A4 بالوضع الأفقي. اختر الأقسام التي تظهر في التقرير.', printReportTitle:'عنوان التقرير', printNow:'طباعة', printSecKpis:'المؤشرات الرئيسية', printSecCharts:'الرسوم البيانية', printSecTotals:'ملخص الإجماليات', printSecPivot:'الجدول المحوري', printSecData:'جدول البيانات (الصفحة الحالية)', printTip:'لحفظ PDF: اختر «حفظ بتنسيق PDF» في نافذة الطباعة، وفعّل «رسومات الخلفية» إن ظهرت.', printGenerated:'أُنشئ في {d}', printRows:'{a} من {b} صف', printCols:'{n} عمود', printNoFilters:'بدون فلاتر — كل البيانات', printSearch:'بحث: «{q}»', printMore:'و{n} أخرى', printYearly:'تجميع سنوي للطباعة', boxTitle:'توزيع {v} حسب {c}', boxSub:'الصندوق: من الربيع الأول للثالث · الخط: الوسيط · الشوارب: 1.5× المدى الربيعي', boxN:'العدد', boxMax:'الأعلى', boxQ3:'الربيع الثالث', boxMed:'الوسيط', boxQ1:'الربيع الأول', boxMin:'الأدنى', boxMean:'المتوسط', boxOut:'قيم شاذة', boxMore:'عرض أكثر {n} فئة من {m}', expand:'ملء الشاشة', collapse:'تصغير (Esc)', skinTitle:'الثيم', skinAtlas:'ثيم: أطلس', skinExecutive:'ثيم: تنفيذي', skinNova:'ثيم: نوفا', pieSub:'{agg} {v} حسب {c}', pieSplit:'{v} حسب {c}', pieSplitSub:'حلقة لكل قيمة من {c}', pieRings:'الحلقات من الخارج للداخل: {list}'
+    calcNeedConst:'اكتب الرقم الثابت.', calcExample:'مثال: ', calcDefaultName:'{a} {op} {b}', calcRemove:'حذف العمود', calcAdded:'تمت إضافة العمود «{n}» وحفظه تلقائيًا.', calcSavedNote:'الأعمدة المحسوبة تُحفظ تلقائيًا وتُطبَّق على أي ملف يحتوي نفس الأعمدة.', calcSkipped:'محفوظ، لكن أعمدته غير موجودة في هذا الملف', calcExists:'الملف يحتوي عمودًا بنفس الاسم، فتُستخدم قيمه كما هي', layoutsBtn:'▦ التخطيطات', layoutsTitle:'قوالب التخطيط', layoutsHint:'احفظ المؤشرات والرسوم والفلاتر والجداول الحالية كقالب، وطبّقه على أي ملف.', layoutNamePh:'اسم القالب (مثال: تقرير المبيعات الشهري)', layoutSave:'حفظ التخطيط الحالي', layoutApply:'تطبيق', layoutDefault:'افتراضي', layoutMakeDefault:'اجعله القالب الافتراضي', layoutDelete:'حذف القالب', layoutMeta:'{k} مؤشر · {c} رسم · {f} فلتر', layoutDefaultNote:'القالب الافتراضي ★ يُطبَّق تلقائيًا عند رفع أي ملف جديد.', layoutEmpty:'لا توجد قوالب محفوظة بعد.', layoutNeedName:'اكتب اسمًا للقالب.', layoutSaved:'تم حفظ القالب «{n}».', layoutUpdated:'تم تحديث القالب «{n}».', layoutApplied:'تم تطبيق القالب «{n}».', layoutAppliedSkip:'تم تطبيق القالب «{n}»، وتُرك {s} عنصر لأن أعمدته غير موجودة في هذا الملف.', tPie:'دائري بقيمة', tBox:'صندوقي (Boxplot)', splitNone:'بدون تقسيم', splitBy:'تقسيم حسب', histLayer:'متداخل', histStack:'مكدّس', distOfBy:'توزيع {v} حسب {c}', freqBinSplit:'التكرار حسب الفئة · {mode}', binRange:'{a} – {b}', printBtn:'طباعة / PDF', printTitle:'طباعة التقرير', printHint:'ورق A4 بالوضع الأفقي. اختر الأقسام التي تظهر في التقرير.', printReportTitle:'عنوان التقرير', printNow:'طباعة', printSecKpis:'المؤشرات الرئيسية', printSecCharts:'الرسوم البيانية', printSecTotals:'ملخص الإجماليات', printSecPivot:'الجدول المحوري', printSecData:'جدول البيانات (الصفحة الحالية)', printTip:'لحفظ PDF: اختر «حفظ بتنسيق PDF» في نافذة الطباعة، وفعّل «رسومات الخلفية» إن ظهرت.', printGenerated:'أُنشئ في {d}', printRows:'{a} من {b} صف', printCols:'{n} عمود', printNoFilters:'بدون فلاتر — كل البيانات', printSearch:'بحث: «{q}»', printMore:'و{n} أخرى', printYearly:'تجميع سنوي للطباعة', dmRange:'من – إلى', dmYear:'سنوي', dmQuarter:'ربع سنوي', dmMonth:'شهري', dateMode:'طريقة الفلترة', quarterLabel:'الربع {q} · {y}', logoTitle:'شعار الشركة', logoUpload:'رفع شعار', logoRemove:'إزالة', logoNone:'لا يوجد شعار — يظهر اسم أطلس بدلًا منه.', logoHint:'PNG أو JPG أو SVG. يُحفظ تلقائيًا ويظهر في ترويسة كل تقرير.', logoBad:'تعذّرت قراءة الصورة.', boxTitle:'توزيع {v} حسب {c}', boxSub:'الصندوق: من الربيع الأول للثالث · الخط: الوسيط · الشوارب: 1.5× المدى الربيعي', boxN:'العدد', boxMax:'الأعلى', boxQ3:'الربيع الثالث', boxMed:'الوسيط', boxQ1:'الربيع الأول', boxMin:'الأدنى', boxMean:'المتوسط', boxOut:'قيم شاذة', boxMore:'عرض أكثر {n} فئة من {m}', expand:'ملء الشاشة', collapse:'تصغير (Esc)', skinTitle:'الثيم', skinAtlas:'ثيم: أطلس', skinExecutive:'ثيم: تنفيذي', skinNova:'ثيم: نوفا', pieSub:'{agg} {v} حسب {c}', pieSplit:'{v} حسب {c}', pieSplitSub:'حلقة لكل قيمة من {c}', pieRings:'الحلقات من الخارج للداخل: {list}'
   },
   en: {
     docTitle:'Atlas — Dynamic Data Dashboard', brandTag:'Dynamic Dashboard / v1', processing:'Parsing', excel:'Excel',
@@ -901,7 +918,7 @@ const I18N = {
     calcBtn:'ƒx Calculated column', calcTitle:'Calculated column', calcHint:'Create a new column from two numeric columns, or a column and a fixed number',
     calcName:'Column name', calcConstPh:'Fixed number', calcConstOpt:'Fixed number…', close:'Close', calcAdd:'Add column',
     calcNeedNum:'There are no numeric columns in the data.', calcNeedName:'Enter a column name.', calcNameTaken:'A column with this name already exists.',
-    calcNeedConst:'Enter the fixed number.', calcExample:'Example: ', calcDefaultName:'{a} {op} {b}', calcRemove:'Remove column', calcAdded:'Column “{n}” added and saved automatically.', calcSavedNote:'Calculated columns are saved automatically and re-applied to any file with the same columns.', calcSkipped:'saved, but its columns are not in this file', calcExists:'the file already has a column with this name, so its values are used as-is', layoutsBtn:'▦ Layouts', layoutsTitle:'Layout templates', layoutsHint:'Save the current metrics, charts, filters and tables as a template, and apply it to any file.', layoutNamePh:'Template name (e.g. Monthly sales report)', layoutSave:'Save current layout', layoutApply:'Apply', layoutDefault:'Default', layoutMakeDefault:'Make default template', layoutDelete:'Delete template', layoutMeta:'{k} metrics · {c} charts · {f} filters', layoutDefaultNote:'The default template ★ is applied automatically whenever you load a new file.', layoutEmpty:'No saved templates yet.', layoutNeedName:'Enter a template name.', layoutSaved:'Template “{n}” saved.', layoutUpdated:'Template “{n}” updated.', layoutApplied:'Template “{n}” applied.', layoutAppliedSkip:'Template “{n}” applied; {s} item(s) skipped because their columns are not in this file.', tPie:'Pie by value', tBox:'Box plot', splitNone:'No split', splitBy:'Split by', histLayer:'Layered', histStack:'Stacked', distOfBy:'{v} distribution by {c}', freqBinSplit:'Frequency by bin · {mode}', binRange:'{a} – {b}', printBtn:'Print / PDF', printTitle:'Print report', printHint:'A4 paper, landscape. Choose the sections to include.', printReportTitle:'Report title', printNow:'Print', printSecKpis:'Key metrics', printSecCharts:'Charts', printSecTotals:'Totals summary', printSecPivot:'Pivot table', printSecData:'Data table (current page)', printTip:'To save a PDF, choose “Save as PDF” in the print dialog and enable “Background graphics” if offered.', printGenerated:'Generated {d}', printRows:'{a} of {b} rows', printCols:'{n} columns', printNoFilters:'No filters — all data', printSearch:'Search: “{q}”', printMore:'+{n} more', printYearly:'grouped by year for print', boxTitle:'{v} distribution by {c}', boxSub:'Box: Q1 to Q3 · line: median · whiskers: 1.5× IQR', boxN:'Count', boxMax:'Max', boxQ3:'Q3', boxMed:'Median', boxQ1:'Q1', boxMin:'Min', boxMean:'Mean', boxOut:'Outliers', boxMore:'showing top {n} of {m} categories', expand:'Full screen', collapse:'Exit full screen (Esc)', skinTitle:'Theme', skinAtlas:'Theme: Atlas', skinExecutive:'Theme: Executive', skinNova:'Theme: Nova', pieSub:'{agg} of {v} by {c}', pieSplit:'{v} by {c}', pieSplitSub:'One ring per {c} value', pieRings:'Rings, outer to inner: {list}'
+    calcNeedConst:'Enter the fixed number.', calcExample:'Example: ', calcDefaultName:'{a} {op} {b}', calcRemove:'Remove column', calcAdded:'Column “{n}” added and saved automatically.', calcSavedNote:'Calculated columns are saved automatically and re-applied to any file with the same columns.', calcSkipped:'saved, but its columns are not in this file', calcExists:'the file already has a column with this name, so its values are used as-is', layoutsBtn:'▦ Layouts', layoutsTitle:'Layout templates', layoutsHint:'Save the current metrics, charts, filters and tables as a template, and apply it to any file.', layoutNamePh:'Template name (e.g. Monthly sales report)', layoutSave:'Save current layout', layoutApply:'Apply', layoutDefault:'Default', layoutMakeDefault:'Make default template', layoutDelete:'Delete template', layoutMeta:'{k} metrics · {c} charts · {f} filters', layoutDefaultNote:'The default template ★ is applied automatically whenever you load a new file.', layoutEmpty:'No saved templates yet.', layoutNeedName:'Enter a template name.', layoutSaved:'Template “{n}” saved.', layoutUpdated:'Template “{n}” updated.', layoutApplied:'Template “{n}” applied.', layoutAppliedSkip:'Template “{n}” applied; {s} item(s) skipped because their columns are not in this file.', tPie:'Pie by value', tBox:'Box plot', splitNone:'No split', splitBy:'Split by', histLayer:'Layered', histStack:'Stacked', distOfBy:'{v} distribution by {c}', freqBinSplit:'Frequency by bin · {mode}', binRange:'{a} – {b}', printBtn:'Print / PDF', printTitle:'Print report', printHint:'A4 paper, landscape. Choose the sections to include.', printReportTitle:'Report title', printNow:'Print', printSecKpis:'Key metrics', printSecCharts:'Charts', printSecTotals:'Totals summary', printSecPivot:'Pivot table', printSecData:'Data table (current page)', printTip:'To save a PDF, choose “Save as PDF” in the print dialog and enable “Background graphics” if offered.', printGenerated:'Generated {d}', printRows:'{a} of {b} rows', printCols:'{n} columns', printNoFilters:'No filters — all data', printSearch:'Search: “{q}”', printMore:'+{n} more', printYearly:'grouped by year for print', dmRange:'From – to', dmYear:'Yearly', dmQuarter:'Quarterly', dmMonth:'Monthly', dateMode:'Filter by', quarterLabel:'Q{q} {y}', logoTitle:'Company logo', logoUpload:'Upload logo', logoRemove:'Remove', logoNone:'No logo — the Atlas name is shown instead.', logoHint:'PNG, JPG or SVG. Saved automatically and shown in every report header.', logoBad:'Could not read the image.', boxTitle:'{v} distribution by {c}', boxSub:'Box: Q1 to Q3 · line: median · whiskers: 1.5× IQR', boxN:'Count', boxMax:'Max', boxQ3:'Q3', boxMed:'Median', boxQ1:'Q1', boxMin:'Min', boxMean:'Mean', boxOut:'Outliers', boxMore:'showing top {n} of {m} categories', expand:'Full screen', collapse:'Exit full screen (Esc)', skinTitle:'Theme', skinAtlas:'Theme: Atlas', skinExecutive:'Theme: Executive', skinNova:'Theme: Nova', pieSub:'{agg} of {v} by {c}', pieSplit:'{v} by {c}', pieSplitSub:'One ring per {c} value', pieRings:'Rings, outer to inner: {list}'
   }
 };
 let lang = document.documentElement.getAttribute('lang') === 'en' ? 'en' : 'ar';
@@ -926,6 +943,21 @@ const collator = new Intl.Collator('ar', {numeric:true, sensitivity:'base'});
 // Loop-based min/max: Math.min(...arr) overflows the call stack on ~100k values
 // Identifier-like numeric columns (ID, Code…): summing them is meaningless
 const looksLikeId = c => /^(id|#|no\.?|code|رقم|الرقم|كود|م)$|[_ ]id$|^id[_ ]/i.test(c.name.trim());
+// Date filter periods: 'year' → 2025, 'quarter' → 2025-Q1, 'month' → 2025-01
+function periodKey(d, mode){
+  const y = d.getFullYear();
+  if(mode === 'year') return String(y);
+  if(mode === 'quarter') return `${y}-Q${Math.floor(d.getMonth() / 3) + 1}`;
+  return `${y}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+function periodLabel(key, mode){
+  if(mode === 'year') return key;
+  if(mode === 'quarter'){ const [y, q] = key.split('-Q'); return t('quarterLabel', {q, y}); }
+  const [y, m] = key.split('-');
+  return new Intl.DateTimeFormat(lang, {month:'long'}).format(new Date(+y, +m - 1, 1)) + ' ' + y;
+}
+const fmtDay = iso => iso ? new Intl.DateTimeFormat(lang, {dateStyle:'medium'}).format(new Date(iso + 'T00:00')) : '…';
+
 function minMax(arr){
   let min = Infinity, max = -Infinity;
   for(const v of arr){ const n = +v; if(n < min) min = n; if(n > max) max = n; }
@@ -1432,7 +1464,13 @@ function getFilteredRows(){
         });
       }
     } else if(c.type==='date'){
-      if(val && (val.start || val.end)){
+      const mode = (val && val.mode) || 'range';
+      if(mode !== 'range'){
+        if(val.periods && val.periods.length){
+          const allowed = new Set(val.periods);
+          rows = rows.filter(r => r[col] instanceof Date && allowed.has(periodKey(r[col], mode)));
+        }
+      } else if(val && (val.start || val.end)){
         rows = rows.filter(r=>{
           const v = r[col];
           if(!v) return false;
@@ -1798,6 +1836,43 @@ document.getElementById('printForm').addEventListener('submit', e => {
   setTimeout(() => window.print(), 80);
 });
 
+// Company logo: downscaled to a small PNG (keeps the saved copy light), stored like layouts
+const logoPreview = document.getElementById('logoPreview');
+const logoInput = document.getElementById('logoInput');
+const getLogo = () => store.load('logo')[0] || '';
+function renderLogo(){
+  const src = getLogo();
+  logoPreview.hidden = !src;
+  if(src) logoPreview.src = src; else logoPreview.removeAttribute('src');
+  document.getElementById('logoEmpty').hidden = !!src;
+  document.getElementById('logoRemoveBtn').hidden = !src;
+}
+store.sync('logo', renderLogo);
+renderLogo();
+document.getElementById('logoUploadBtn').addEventListener('click', () => logoInput.click());
+document.getElementById('logoRemoveBtn').addEventListener('click', () => { store.save('logo', []); renderLogo(); });
+logoInput.addEventListener('change', () => {
+  const file = logoInput.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 600 / (img.naturalWidth || 600), 200 / (img.naturalHeight || 200));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round((img.naturalWidth || 600) * scale));
+      canvas.height = Math.max(1, Math.round((img.naturalHeight || 200) * scale));
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      store.save('logo', [canvas.toDataURL('image/png')]);
+      renderLogo();
+    };
+    img.onerror = () => alert(t('logoBad'));
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+  logoInput.value = '';
+});
+
 function filterSummary(){
   const chips = [];
   Object.entries(state.filters).forEach(([col, val]) => {
@@ -1805,10 +1880,14 @@ function filterSummary(){
       if(!val.length) return;
       const shown = val.slice(0, 4).join('، ');
       chips.push(`${col}: ${shown}${val.length > 4 ? ' ' + t('printMore', {n:val.length - 4}) : ''}`);
-    } else if(val && (val.min !== undefined) && (val.min !== '' || val.max !== '')){
+    } else if(val && !val.mode && (val.min !== undefined) && (val.min !== '' || val.max !== '')){
       chips.push(`${col}: ${val.min || '…'} – ${val.max || '…'}`);
+    } else if(val && val.mode && val.mode !== 'range'){
+      if(!val.periods || !val.periods.length) return;
+      const labels = [...val.periods].sort().map(k => periodLabel(k, val.mode));
+      chips.push(`${col}: ${labels.slice(0, 6).join('، ')}${labels.length > 6 ? ' ' + t('printMore', {n:labels.length - 6}) : ''}`);
     } else if(val && (val.start || val.end)){
-      chips.push(`${col}: ${val.start || '…'} → ${val.end || '…'}`);
+      chips.push(`${col}: ${val.start ? fmtDay(val.start) : '…'} → ${val.end ? fmtDay(val.end) : '…'}`);
     }
   });
   if(state.search) chips.push(t('printSearch', {q:state.search}));
@@ -1821,7 +1900,7 @@ function fillPrintHeader(){
   const chips = filterSummary();
   const title = state.printTitle || state.fileName;
   document.getElementById('printHeader').innerHTML = `
-    <div class="ph-top"><div class="ph-brand">Atlas<span> ●</span></div><div>${escapeHtml(t('printGenerated', {d:when}))}</div></div>
+    <div class="ph-top">${getLogo() ? `<img class="ph-logo" src="${getLogo()}" alt="" />` : '<div class="ph-brand">Atlas<span> ●</span></div>'}<div>${escapeHtml(t('printGenerated', {d:when}))}</div></div>
     <div class="ph-title">${escapeHtml(title)}</div>
     <div class="ph-meta">${escapeHtml(state.fileName)} · ${escapeHtml(t('printRows', {a:n0(rows.length), b:n0(state.rows.length)}))} · ${escapeHtml(t('printCols', {n:state.columns.length}))}</div>
     <div class="ph-filters">${(chips.length ? chips : [t('printNoFilters')]).map(c => `<span class="ph-chip">${escapeHtml(c)}</span>`).join('')}</div>`;
@@ -2000,23 +2079,78 @@ function buildFilters(){
       const range = minMax(dates);
       const min = new Date(range.min).toISOString().slice(0,10);
       const max = new Date(range.max).toISOString().slice(0,10);
-      const currentVal = state.filters[col.name] || {start:'',end:''};
-      wrap.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-          <label style="margin-bottom:0">${escapeHtml(col.name)} (${t('range')})</label>
+      const currentVal = state.filters[col.name] || {mode:'range', start:'', end:''};
+      const mode = currentVal.mode || 'range';
+      const modeSelect = `<select class="date-mode" title="${t('dateMode')}">
+          ${['range','year','quarter','month'].map(m => `<option value="${m}" ${m===mode?'selected':''}>${t('dm' + m[0].toUpperCase() + m.slice(1))}</option>`).join('')}
+        </select>`;
+      const head = `
+        <div style="display:flex;align-items:center;margin-bottom:6px">
+          <label style="margin-bottom:0">${escapeHtml(col.name)}</label>
+          ${modeSelect}
           <button class="remove-filter" data-col="${escapeHtml(col.name)}" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;padding:0 2px;line-height:1;margin:0">&times;</button>
-        </div>
+        </div>`;
+      if(mode === 'range'){
+        wrap.innerHTML = head + `
         <div style="display:flex;gap:6px">
           <input type="date" data-col="${escapeHtml(col.name)}" data-bound="start" min="${min}" max="${max}" value="${currentVal.start || ''}" style="flex:1"/>
           <input type="date" data-col="${escapeHtml(col.name)}" data-bound="end" min="${min}" max="${max}" value="${currentVal.end || ''}" style="flex:1"/>
         </div>`;
-      wrap.querySelectorAll('input').forEach(inp=>{
-        inp.addEventListener('change', ()=>{
-          const cur = state.filters[col.name] || {start:'',end:''};
-          cur[inp.dataset.bound] = inp.value;
-          state.filters[col.name] = cur;
-          refreshAll();
+        wrap.querySelectorAll('input').forEach(inp=>{
+          inp.addEventListener('change', ()=>{
+            const cur = state.filters[col.name] || {mode:'range', start:'', end:''};
+            cur[inp.dataset.bound] = inp.value;
+            state.filters[col.name] = cur;
+            refreshAll();
+          });
         });
+      } else {
+        // Years / quarters / months present in the data, oldest first
+        const keys = [...new Set(dates.map(d => periodKey(d, mode)))].sort();
+        const selected = new Set((currentVal.periods || []).filter(k => keys.includes(k)));
+        const triggerLabel = () => selected.size ? t('nSelected', {n:n0(selected.size)}) : t('allN', {n:n0(keys.length)});
+        wrap.innerHTML = head + `
+        <div class="multi-select-dropdown">
+          <button type="button" class="multi-select-trigger"><span>${triggerLabel()}</span></button>
+          <div class="multi-select-menu">
+            <div class="multi-select-actions">
+              <button type="button" class="multi-select-action" data-action="select-all">${t('selectAll')}</button>
+              <button type="button" class="multi-select-action" data-action="clear-selection">${t('clearSel')}</button>
+            </div>
+            <div class="multi-select-options">
+              ${keys.map(k => `<label class="multi-select-option"><input type="checkbox" value="${k}" ${selected.has(k)?'checked':''} /> <span>${escapeHtml(periodLabel(k, mode))}</span></label>`).join('')}
+            </div>
+          </div>
+        </div>`;
+        const dropdown = wrap.querySelector('.multi-select-dropdown');
+        const triggerText = wrap.querySelector('.multi-select-trigger span');
+        const update = () => {
+          state.filters[col.name] = {mode, periods:[...selected]};
+          triggerText.textContent = triggerLabel();
+          refreshAll();
+        };
+        wrap.querySelector('.multi-select-trigger').addEventListener('click', e => {
+          e.stopPropagation();
+          document.querySelectorAll('.multi-select-dropdown.open').forEach(d => { if(d !== dropdown) d.classList.remove('open'); });
+          dropdown.classList.toggle('open');
+        });
+        wrap.querySelector('.multi-select-options').addEventListener('change', e => {
+          if(e.target.checked) selected.add(e.target.value); else selected.delete(e.target.value);
+          update();
+        });
+        wrap.querySelector('[data-action="select-all"]').addEventListener('click', e => {
+          e.stopPropagation(); keys.forEach(k => selected.add(k));
+          wrap.querySelectorAll('.multi-select-options input').forEach(cb => { cb.checked = true; }); update();
+        });
+        wrap.querySelector('[data-action="clear-selection"]').addEventListener('click', e => {
+          e.stopPropagation(); selected.clear();
+          wrap.querySelectorAll('.multi-select-options input').forEach(cb => { cb.checked = false; }); update();
+        });
+      }
+      wrap.querySelector('.date-mode').addEventListener('change', e => {
+        state.filters[col.name] = {mode:e.target.value, start:'', end:'', periods:[]};
+        buildFilters();
+        refreshAll();
       });
     } else if(col.type==='number'){
       const vals = state.rows.map(r=>r[col.name]).filter(v=>v!==null && !isNaN(v));

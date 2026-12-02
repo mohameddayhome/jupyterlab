@@ -51,10 +51,10 @@ function getSheetChunk(url, gid, start, count) {
 }
 
 /**
- * Saved lists (calculated columns, layout templates) as JSON strings in script properties.
+ * Saved lists (calculated columns, layout templates, company logo) as JSON strings in script properties.
  * Values are split into chunks because one property holds at most ~9 KB.
  */
-var STORE_KEYS_ = { 'calc-columns': 'atlasCalcColumns', 'layouts': 'atlasLayouts' };
+var STORE_KEYS_ = { 'calc-columns': 'atlasCalcColumns', 'layouts': 'atlasLayouts', 'logo': 'atlasLogo' };
 var CHUNK_ = 8000;
 
 function storeKey_(name) {

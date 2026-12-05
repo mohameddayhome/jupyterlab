@@ -697,6 +697,47 @@ LK.forEach(function (t) {
 
 /* ============================== Web app ============================== */
 
+/* ============================== Password recovery (spreadsheet owner only) ============================== */
+
+/** قائمة في الشيت نفسه: تظهر لمن يفتح ملف Google Sheets بصلاحية تعديل. */
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi().createMenu('الإدارة المالية')
+      .addItem('استعادة كلمة مرور مستخدم', 'recoverUserPassword')
+      .addToUi();
+  } catch (e) { /* ليس داخل الشيت */ }
+}
+
+/**
+ * يعيد تعيين كلمة مرور مستخدم بكلمة مؤقتة. تعمل فقط من قائمة الشيت (لصاحب الملف):
+ * getUi() غير متاحة عند الاستدعاء من صفحة التطبيق، فلا يمكن استخدامها من المتصفح.
+ */
+function recoverUserPassword() {
+  const ui = SpreadsheetApp.getUi();   // يتوقف هنا إن لم تكن داخل الشيت
+  ensureSetup_();
+  const users = readTable_('Users').rows.filter(function (u) { return u.USERNAME; });
+  const hint = users.slice(0, 15).map(function (u) { return u.USERNAME + (u.ROLE === 'SuperAdmin' ? ' (مدير عام)' : ''); }).join('، ');
+  const r = ui.prompt('استعادة كلمة مرور', 'اكتب اسم المستخدم:\n' + hint, ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const username = String(r.getResponseText() || '').trim();
+  if (!username) return;
+  const pw = withLock_(function () {
+    const f = findUser_(username);
+    if (!f) throw new Error('المستخدم غير موجود: ' + username);
+    const tmp = 'Fm' + Utilities.getUuid().replace(/-/g, '').slice(0, 6) + (10 + Math.floor(Math.random() * 90));
+    const salt = Utilities.getUuid();
+    f.u.SALT = salt; f.u.PASSWORDHASH = hash_(tmp, salt); f.u.MUSTCHANGE = 'TRUE'; f.u.STATUS = 'Active';
+    f.u.MODIFIEDBY = 'password-recovery'; f.u.MODIFIEDON = stamp_();
+    writeRow_(f.t, f.idx, f.u);
+    clearUserCache_(f.u.USERNAME);
+    CacheService.getScriptCache().remove('F_' + low_(f.u.USERNAME));   // يلغي الإيقاف بعد المحاولات الفاشلة
+    endUserSessions_(f.u.USERNAME);
+    return { user: f.u.USERNAME, tmp: tmp };
+  });
+  ui.alert('تمت الاستعادة', 'اسم المستخدم: ' + pw.user + '\nكلمة المرور المؤقتة: ' + pw.tmp +
+    '\n\nادخل بها إلى التطبيق، وسيطلب منك تغييرها فوراً.', ui.ButtonSet.OK);
+}
+
 function doGet() {
   ensureSetup_();
   const t = HtmlService.createTemplateFromFile('Index');

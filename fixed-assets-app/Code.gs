@@ -10,20 +10,20 @@
  *   - Vendors          ≈ Vendors V2           (VendVendorV2Entity)
  */
 
-const APP_VERSION = '15.0.0';
-const SETUP_VERSION = '15';
+const APP_VERSION = '16.0.0';
+const SETUP_VERSION = '16';
 const SS_PROP = 'FA_SPREADSHEET_ID';
 const HASH_ROUNDS = 300;
 const AUTH_ERR = 'AUTH: ';
 const AUDIT = ['CREATEDBY', 'CREATEDON', 'MODIFIEDBY', 'MODIFIEDON'];
-const PERM_PAGES = ['assets', 'books', 'journal', 'transfers', 'gl', 'fiscal', 'budget', 'customers', 'banks', 'cashvouchers', 'invoices', 'items', 'depreciation', 'reports', 'masterdata', 'vendors', 'users', 'settings'];
+const PERM_PAGES = ['assets', 'books', 'journal', 'transfers', 'gl', 'fiscal', 'budget', 'customers', 'banks', 'cashvouchers', 'invoices', 'items', 'stocktake', 'depreciation', 'reports', 'masterdata', 'vendors', 'users', 'settings'];
 const PERM_ACTIONS = ['view', 'add', 'edit', 'delete', 'approve', 'post'];
 const USER_COLS = ['USERNAME', 'FULLNAME', 'EMAIL', 'PASSWORDHASH', 'SALT', 'ROLE', 'PERMISSIONS', 'STATUS',
   'MUSTCHANGE', 'LASTLOGIN', 'CREATEDBY', 'CREATEDON', 'MODIFIEDBY', 'MODIFIEDON'];
 const SESSION_COLS = ['SESSIONID', 'USERNAME', 'CREATEDON', 'LASTSEEN', 'ACTIVE', 'CLIENT'];
 const SETTING_DEFAULTS = {
   ORGNAME: 'الإدارة المالية', ORGEMAIL: '', CURRENCY: 'DJF', SESSIONTIMEOUT: '60',
-  MAXSESSIONS: '3', DATEFORMAT: 'MDY', LOGO: '', JOURNALPREFIX: 'FAJ-', JOURNALSEQ: '0', TRANSFERPREFIX: 'TRF-', TRANSFERSEQ: '0', GLPREFIX: 'JV-', GLSEQ: '0', TRFJOURNALNAME: 'FAJ', RETAINEDEARNINGSACCOUNT: '', CLOSINGJOURNALNAME: 'YE', OPENINGBALANCEACCOUNT: '', BUDGETPREFIX: 'BG-', BUDGETSEQ: '0', RVPREFIX: 'RV-', RVSEQ: '0', PVPREFIX: 'PV-', PVSEQ: '0', SIPREFIX: 'SI-', SISEQ: '0', PIPREFIX: 'PI-', PISEQ: '0', SCNPREFIX: 'SCN-', SCNSEQ: '0', SDNPREFIX: 'SDN-', SDNSEQ: '0',
+  MAXSESSIONS: '3', DATEFORMAT: 'MDY', LOGO: '', JOURNALPREFIX: 'FAJ-', JOURNALSEQ: '0', TRANSFERPREFIX: 'TRF-', TRANSFERSEQ: '0', GLPREFIX: 'JV-', GLSEQ: '0', TRFJOURNALNAME: 'FAJ', RETAINEDEARNINGSACCOUNT: '', CLOSINGJOURNALNAME: 'YE', OPENINGBALANCEACCOUNT: '', BUDGETPREFIX: 'BG-', BUDGETSEQ: '0', RVPREFIX: 'RV-', RVSEQ: '0', PVPREFIX: 'PV-', PVSEQ: '0', SIPREFIX: 'SI-', SISEQ: '0', PIPREFIX: 'PI-', PISEQ: '0', SCNPREFIX: 'SCN-', SCNSEQ: '0', COUNTPREFIX: 'CNT-', COUNTSEQ: '0', SDNPREFIX: 'SDN-', SDNSEQ: '0',
   PDNPREFIX: 'PDN-', PDNSEQ: '0', PCNPREFIX: 'PCN-', PCNSEQ: '0',
   SALESACCOUNT: '', PURCHASEACCOUNT: '', SALESTAXACCOUNT: '', PURCHTAXACCOUNT: '', DEFAULTTAXPERCENT: '0', SALESRETURNACCOUNT: '', PURCHRETURNACCOUNT: '',
   DEPJOURNALNAME: 'FADEP', DEPOFFSETACCOUNT: '', DEPMONTHS: '3'
@@ -61,7 +61,16 @@ const TRANS_TYPES = [
 
 const JOURNAL_STATUS = [o('Draft', 'مسودة'), o('Approved', 'معتمد'), o('Posted', 'مُرحّل')];
 const GL_SOURCES = [o('Manual', 'يدوي', 'Manual'), o('FAJournal', 'يومية الأصول', 'Fixed asset journal'), o('Transfer', 'نقل أصول', 'Asset transfer'),
-  o('YearEnd', 'إقفال السنة', 'Year-end closing'), o('CashVoucher', 'سند قبض / صرف', 'Receipt / payment'), o('Invoice', 'فاتورة', 'Invoice')];
+  o('YearEnd', 'إقفال السنة', 'Year-end closing'), o('CashVoucher', 'سند قبض / صرف', 'Receipt / payment'), o('Invoice', 'فاتورة', 'Invoice'), o('Count', 'جرد الأصول', 'Asset count')];
+const YES_NO = [o('Yes', 'نعم', 'Yes'), o('No', 'لا', 'No')];
+const COUNT_STATUS = [o('Open', 'جاري الجرد', 'Counting'), o('Closed', 'مُقفل — بانتظار التسوية', 'Closed'), o('Settled', 'تمت التسوية', 'Settled')];
+const ASSET_CONDITIONS = [o('Good', 'جيدة', 'Good'), o('Damaged', 'تالف جزئياً / يحتاج صيانة', 'Damaged'), o('Unusable', 'غير صالح للاستخدام', 'Unusable')];
+const COUNT_RESULTS = [o('NotCounted', 'لم يُجرد بعد', 'Not counted'), o('Matched', 'مطابق', 'Matched'), o('Missing', 'مفقود', 'Missing'),
+  o('LocationDiff', 'فرق في الموقع', 'Location difference'), o('QtyDiff', 'فرق في الكمية', 'Quantity difference'),
+  o('ExtraRegistered', 'زائد — مسجل في مكان آخر', 'Extra — registered elsewhere'), o('ExtraUnregistered', 'زائد — غير مسجل', 'Extra — not registered')];
+const COUNT_ACTIONS = [o('None', 'لا إجراء', 'No action'), o('UpdateLocation', 'تحديث الموقع (مستند نقل)', 'Update location (transfer)'),
+  o('UpdateQty', 'تعديل الكمية المسجلة', 'Update quantity'), o('WriteOff', 'شطب الأصل (قيد استبعاد)', 'Write off (disposal entry)'),
+  o('Investigate', 'قيد البحث — بدون تسوية', 'Under investigation'), o('Register', 'يُسجَّل كأصل جديد', 'Register as new asset')];
 const INVOICE_TYPES = [o('Sales', 'فاتورة مبيعات', 'Sales invoice'), o('Purchase', 'فاتورة مشتريات', 'Purchase invoice'),
   o('SalesCredit', 'إشعار دائن للعميل (مرتجع مبيعات / خصم)', 'Customer credit note'), o('SalesDebit', 'إشعار مدين للعميل', 'Customer debit note'),
   o('PurchaseDebit', 'إشعار مدين للمورد (مرتجع مشتريات)', 'Vendor debit note'), o('PurchaseCredit', 'إشعار دائن من المورد', 'Vendor credit note')];
@@ -147,6 +156,7 @@ const OFFSET_CHAIN = [['OFFSET_SUB2_OPERATINGUNIT', 'Sub2_OperatingUnit'], ['OFF
 const LOCATION_CHAIN = [['ROOMNUMBER', 'Room'], ['BUILDING', 'Building'], ['LOCATION', 'Location']];
 const TO_UNIT_CHAIN = UNIT_CHAIN.map(function (c) { return ['TO_' + c[0], c[1]]; });
 const TO_LOCATION_CHAIN = LOCATION_CHAIN.map(function (c) { return ['TO_' + c[0], c[1]]; });
+const ACT_LOCATION_CHAIN = LOCATION_CHAIN.map(function (c) { return ['ACT_' + c[0], c[1]]; });
 /** الحقول التي يغيّرها النقل على الأصل. */
 const TRF_UNIT = ['OPERATINGUNIT', 'SUB1_OPERATINGUNIT', 'SUB2_OPERATINGUNIT'];
 const TRF_LOC = ['LOCATION', 'BUILDING', 'ROOMNUMBER'];
@@ -546,6 +556,57 @@ const SCHEMAS = {
       F('TAXPERCENT', 'نسبة الضريبة %', 'Tax %', 'number', { dec: 2, sec: 'l', grp: 'l2', list: 1 }),
       F('TAXAMOUNT', 'الضريبة', 'Tax', 'number', { dec: 3, calc: 1, sec: 'l', grp: 'l2', list: 1 })
     ])
+  },
+
+  countheads: {
+    sheet: 'AssetCounts', perm: 'stocktake', key: ['COUNTID'], title: { ar: 'جرد الأصول', en: 'Asset counts' },
+    sections: [{ id: 'h', ar: 'الجرد', en: 'Count', groups: [{ id: 'h1', ar: 'الجرد', en: 'Count' }, { id: 'h2', ar: 'النطاق', en: 'Scope' }, { id: 'h3', ar: 'النتائج', en: 'Results' }] }],
+    fields: [
+      F('COUNTID', 'رقم الجرد', 'Count number', 'text', { key: 1, sys: 1, sec: 'h', grp: 'h1', list: 1 }),
+      F('COUNTDATE', 'تاريخ الجرد', 'Count date', 'date', { req: 1, dflt: '@today', sec: 'h', grp: 'h1', list: 1 }),
+      F('DESCRIPTION', 'البيان', 'Description', 'text', { sec: 'h', grp: 'h1', list: 1 }),
+      F('COUNTEDBY', 'لجنة / القائم بالجرد', 'Counted by', 'text', { sec: 'h', grp: 'h1', list: 1 }),
+      F('SCOPE_LOCATION', 'الموقع', 'Location', 'lookup', { lk: 'Location', sec: 'h', grp: 'h2', list: 1 }),
+      F('SCOPE_SUB2', 'الوحدة الفرعية 2', 'Sub-unit 2', 'lookup', { lk: 'Sub2_OperatingUnit', sec: 'h', grp: 'h2', list: 1 }),
+      F('SCOPE_GROUP', 'مجموعة الأصول', 'Asset group', 'lookup', { lk: 'AssetGroup', sec: 'h', grp: 'h2', list: 1 }),
+      F('EXPECTED', 'المسجل', 'Expected', 'number', { dec: 0, sys: 1, sec: 'h', grp: 'h3', list: 1 }),
+      F('FOUNDCOUNT', 'تم العثور', 'Found', 'number', { dec: 0, sys: 1, sec: 'h', grp: 'h3', list: 1 }),
+      F('MISSINGCOUNT', 'مفقود', 'Missing', 'number', { dec: 0, sys: 1, sec: 'h', grp: 'h3', list: 1 }),
+      F('DIFFCOUNT', 'فروق أخرى', 'Other differences', 'number', { dec: 0, sys: 1, sec: 'h', grp: 'h3', list: 1 }),
+      F('STATUS', 'الحالة', 'Status', 'select', { opts: COUNT_STATUS, sys: 1, sec: 'h', grp: 'h3', list: 1 }),
+      F('CLOSEDBY', 'أقفل بواسطة', 'Closed by', 'text', { sys: 1, sec: 'h', grp: 'h3' }),
+      F('SETTLEDBY', 'سوّى بواسطة', 'Settled by', 'text', { sys: 1, sec: 'h', grp: 'h3', list: 1 }),
+      F('SETTLEDON', 'تاريخ التسوية', 'Settled on', 'text', { sys: 1, sec: 'h', grp: 'h3' })
+    ]
+  },
+
+  countlines: {
+    sheet: 'AssetCountLines', perm: 'stocktake', key: ['LINEID'], autoId: 'LINEID', title: { ar: 'سطور الجرد', en: 'Count lines' },
+    sections: [{ id: 'l', ar: 'السطر', en: 'Line', groups: [{ id: 'l1', ar: 'المسجل', en: 'Registered' }, { id: 'l2', ar: 'الفعلي', en: 'Actual' }, { id: 'l3', ar: 'التسوية', en: 'Settlement' }] }],
+    fields: [
+      F('LINEID', 'معرّف السطر', 'Line ID', 'text', { key: 1, sys: 1, sec: 'l', grp: 'l1' }),
+      F('COUNTID', 'رقم الجرد', 'Count', 'text', { req: 1, sec: 'l', grp: 'l1', list: 1 }),
+      F('FIXEDASSETNUMBER', 'رقم الأصل', 'Fixed asset', 'text', { req: 1, sec: 'l', grp: 'l1', list: 1 }),
+      F('ASSETNAME', 'اسم الأصل', 'Asset name', 'text', { sec: 'l', grp: 'l1', list: 1 }),
+      F('INREGISTER', 'ضمن قائمة الجرد', 'In count list', 'select', { opts: YES_NO, sec: 'l', grp: 'l1', list: 1 }),
+      F('EXP_LOCATION', 'الموقع المسجل', 'Registered location', 'text', { sec: 'l', grp: 'l1', list: 1 }),
+      F('EXP_BUILDING', 'المبنى المسجل', 'Registered building', 'text', { sec: 'l', grp: 'l1', list: 1 }),
+      F('EXP_ROOMNUMBER', 'الغرفة المسجلة', 'Registered room', 'text', { sec: 'l', grp: 'l1', list: 1 }),
+      F('EXP_RESPONSIBLE', 'المسؤول المسجل', 'Registered employee', 'text', { sec: 'l', grp: 'l1', list: 1 }),
+      F('EXP_QTY', 'الكمية المسجلة', 'Registered quantity', 'number', { dec: 2, sec: 'l', grp: 'l1', list: 1 }),
+      F('NBV', 'صافي القيمة الدفترية', 'Net book value', 'number', { dec: 3, sec: 'l', grp: 'l1', list: 1 }),
+      F('FOUND', 'موجود فعلاً', 'Found', 'select', { opts: YES_NO, sec: 'l', grp: 'l2', list: 1 }),
+      F('ACT_LOCATION', 'الموقع الفعلي', 'Actual location', 'text', { sec: 'l', grp: 'l2', list: 1 }),
+      F('ACT_BUILDING', 'المبنى الفعلي', 'Actual building', 'text', { sec: 'l', grp: 'l2', list: 1 }),
+      F('ACT_ROOMNUMBER', 'الغرفة الفعلية', 'Actual room', 'text', { sec: 'l', grp: 'l2', list: 1 }),
+      F('ACT_QTY', 'الكمية الفعلية', 'Actual quantity', 'number', { dec: 2, sec: 'l', grp: 'l2', list: 1 }),
+      F('CONDITION', 'حالة الأصل', 'Condition', 'select', { opts: ASSET_CONDITIONS, sec: 'l', grp: 'l2', list: 1 }),
+      F('NOTE', 'ملاحظة', 'Note', 'text', { sec: 'l', grp: 'l2', list: 1 }),
+      F('SCANNEDAT', 'وقت المسح', 'Scanned at', 'text', { sec: 'l', grp: 'l2' }),
+      F('RESULT', 'النتيجة', 'Result', 'select', { opts: COUNT_RESULTS, sec: 'l', grp: 'l3', list: 1 }),
+      F('ACTION', 'إجراء التسوية', 'Settlement action', 'select', { opts: COUNT_ACTIONS, sec: 'l', grp: 'l3', list: 1 }),
+      F('ACTIONREF', 'مستند التسوية', 'Settlement document', 'text', { sec: 'l', grp: 'l3', list: 1 })
+    ]
   },
 
   budgetheads: {
@@ -1319,7 +1380,7 @@ function roleTemplate_(role) {
   const p = {};
   PERM_PAGES.forEach(function (pg) { p[pg] = {}; PERM_ACTIONS.forEach(function (a) { p[pg][a] = false; }); });
   const set = function (pages, acts) { pages.forEach(function (pg) { acts.forEach(function (a) { p[pg][a] = true; }); }); };
-  const data = ['assets', 'books', 'journal', 'vendors', 'masterdata', 'customers', 'banks', 'budget', 'cashvouchers', 'invoices', 'items'];
+  const data = ['assets', 'books', 'journal', 'vendors', 'masterdata', 'customers', 'banks', 'budget', 'cashvouchers', 'invoices', 'items', 'stocktake'];
   if (role === 'SuperAdmin' || role === 'Admin') set(PERM_PAGES, PERM_ACTIONS);
   else if (role === 'Accountant') { set(data.concat(['transfers', 'gl']), ['view', 'add', 'edit']); set(['fiscal'], ['view']); set(['depreciation'], ['view', 'add']); set(['reports'], ['view']); set(['cashvouchers', 'invoices', 'budget'], ['post']); }
   else if (role !== 'none') set(data.concat(['reports', 'transfers', 'gl']), ['view']);
@@ -1572,7 +1633,7 @@ function refs_(s) {
     return { c: String(r.FIXEDASSETGROUPID), n: String(r.NAME || ''), a: r.ASSETACCOUNT || '', ad: r.ACCUMDEPACCOUNT || '',
       de: r.DEPEXPENSEACCOUNT || '', di: r.DISPOSALACCOUNT || '' };
   });
-  if (['assets', 'books', 'journal', 'depreciation', 'reports'].some(function (pg) { return can_(s, pg, 'view'); })) {
+  if (['assets', 'books', 'journal', 'depreciation', 'reports', 'stocktake'].some(function (pg) { return can_(s, pg, 'view'); })) {
     out.assets = readTable_('FixedAssets').rows.filter(function (r) { return r.FIXEDASSETNUMBER; })
       .map(function (r) {
         return { c: String(r.FIXEDASSETNUMBER), n: String(r.NAME || ''), g: r.FIXEDASSETGROUPID || '',
@@ -3321,6 +3382,237 @@ function salesDashboard(token, year) {
   ['ar', 'ap'].forEach(function (k) { ['total', 'overdue', 'b4'].forEach(function (f) { out[k][f] = round_(out[k][f], 3); }); });
   out.overdueList.sort(function (a, b) { return b.days - a.days; });
   out.overdueList = out.overdueList.slice(0, 10);
+  return out;
+}
+
+/* ============================== Asset counts (physical inventory) ============================== */
+
+/** نتيجة سطر الجرد: مطابق / مفقود / فرق موقع / فرق كمية / زائد (مسجل في مكان آخر أو غير مسجل). */
+function countResult_(l, ctx) {
+  if (l.INREGISTER !== 'Yes') return ctx.asset(l.FIXEDASSETNUMBER) ? 'ExtraRegistered' : 'ExtraUnregistered';
+  if (l.FOUND === 'No') return 'Missing';
+  if (l.FOUND !== 'Yes') return 'NotCounted';
+  const loc = ['LOCATION', 'BUILDING', 'ROOMNUMBER'].some(function (k) { return l['ACT_' + k] !== '' && low_(l['ACT_' + k]) !== low_(l['EXP_' + k]); });
+  if (loc) return 'LocationDiff';
+  if (l.ACT_QTY !== '' && Math.abs(num_(l.ACT_QTY) - num_(l.EXP_QTY || 1)) > 0.0005) return 'QtyDiff';
+  return 'Matched';
+}
+/** الإجراء المقترح لكل نتيجة عند الإقفال. */
+const COUNT_DEFAULT_ACTION = { Matched: 'None', LocationDiff: 'UpdateLocation', QtyDiff: 'UpdateQty', Missing: 'Investigate',
+  ExtraRegistered: 'UpdateLocation', ExtraUnregistered: 'Register' };
+
+function countTotals_(ctx, h) {
+  const ls = ctx.table('countlines').rows.filter(function (l) { return low_(l.COUNTID) === low_(h.COUNTID); });
+  h.EXPECTED = ls.filter(function (l) { return l.INREGISTER === 'Yes'; }).length;
+  h.FOUNDCOUNT = ls.filter(function (l) { return l.INREGISTER === 'Yes' && l.FOUND === 'Yes'; }).length;
+  h.MISSINGCOUNT = ls.filter(function (l) { return l.RESULT === 'Missing'; }).length;
+  h.DIFFCOUNT = ls.filter(function (l) { return ['LocationDiff', 'QtyDiff', 'ExtraRegistered', 'ExtraUnregistered'].indexOf(l.RESULT) >= 0; }).length;
+}
+
+/** إنشاء جرد: يأخذ لقطة من الأصول القائمة ضمن النطاق (موقع / وحدة / مجموعة). */
+function createCount(token, head) {
+  const s = auth_(token);
+  need_(s, 'stocktake', 'add');
+  return withLock_(function () {
+    const ctx = ctx_(s);
+    head = Object.assign({}, head || {}, { COUNTID: '@pending' });
+    const ph = prepare_('countheads', head, 'add', ctx);
+    const h = ph.rec;
+    ['SCOPE_LOCATION', 'SCOPE_SUB2'].forEach(function (k, i) { if (h[k]) checkLk_(ctx, h, k, i ? 'Sub2_OperatingUnit' : 'Location'); });
+    if (h.SCOPE_GROUP && !ctx.find('groups', h.SCOPE_GROUP)) throw new Error('مجموعة الأصول غير موجودة: ' + h.SCOPE_GROUP);
+    const books = primaryBooks_(ctx.table('books').rows);
+    const assets = ctx.table('assets').rows.filter(function (a) {
+      if (!a.FIXEDASSETNUMBER) return false;
+      const b = books[low_(a.FIXEDASSETNUMBER)];
+      if (b && (b.STATUS === 'Sold' || b.STATUS === 'Scrapped' || b.STATUS === 'Closed')) return false;
+      return (!h.SCOPE_LOCATION || low_(a.LOCATION) === low_(h.SCOPE_LOCATION)) && (!h.SCOPE_SUB2 || low_(a.SUB2_OPERATINGUNIT) === low_(h.SCOPE_SUB2)) &&
+        (!h.SCOPE_GROUP || low_(a.FIXEDASSETGROUPID) === low_(h.SCOPE_GROUP));
+    });
+    if (!assets.length) throw new Error('لا توجد أصول ضمن هذا النطاق');
+    if (assets.length > 3000) throw new Error('النطاق كبير (' + assets.length + ' أصل) — قسّم الجرد حسب الموقع أو الوحدة');
+    h.COUNTID = nextSeq_('COUNTSEQ', 'COUNTPREFIX', 'CNT-');
+    h.STATUS = 'Open';
+    const lt = ctx.table('countlines');
+    assets.forEach(function (a) {
+      const b = books[low_(a.FIXEDASSETNUMBER)];
+      appendRow_(lt, { LINEID: 'L' + Utilities.getUuid().replace(/-/g, '').slice(0, 12).toUpperCase(), COUNTID: h.COUNTID, FIXEDASSETNUMBER: a.FIXEDASSETNUMBER,
+        ASSETNAME: a.NAME || '', INREGISTER: 'Yes', EXP_LOCATION: a.LOCATION || '', EXP_BUILDING: a.BUILDING || '', EXP_ROOMNUMBER: a.ROOMNUMBER || '',
+        EXP_RESPONSIBLE: a.RESPONSIBLE || '', EXP_QTY: num_(a.QUANTITY) || 1, NBV: b ? nbv_(b) : 0, RESULT: 'NotCounted', ACTION: '' });
+    });
+    h.EXPECTED = assets.length; h.FOUNDCOUNT = 0; h.MISSINGCOUNT = 0; h.DIFFCOUNT = 0;
+    commit_('countheads', ph, ctx);
+    return { id: h.COUNTID, count: assets.length };
+  });
+}
+
+/** حفظ نتائج العدّ: تحديث سطور (LINEID) أو إضافة أصول زائدة (بدون LINEID). */
+function saveCountLines(token, id, lines) {
+  const s = auth_(token);
+  need_(s, 'stocktake', 'edit');
+  return withLock_(function () {
+    const ctx = ctx_(s);
+    const h = ctx.find('countheads', id);
+    if (!h) throw new Error('الجرد غير موجود');
+    if (h.STATUS === 'Settled') throw new Error('تمت تسوية هذا الجرد ولا يمكن تعديله');
+    const lt = ctx.table('countlines');
+    const byId = {}, byAsset = {};
+    lt.rows.forEach(function (l, i) { if (low_(l.COUNTID) === low_(id)) { byId[l.LINEID] = i; byAsset[low_(l.FIXEDASSETNUMBER)] = i; } });
+    const counting = ['FOUND', 'ACT_LOCATION', 'ACT_BUILDING', 'ACT_ROOMNUMBER', 'ACT_QTY', 'CONDITION', 'NOTE', 'SCANNEDAT'];
+    let n = 0;
+    (lines || []).forEach(function (x) {
+      let i = x.LINEID ? byId[x.LINEID] : byAsset[low_(x.FIXEDASSETNUMBER)];
+      let l;
+      if (i === undefined) {
+        if (h.STATUS !== 'Open') throw new Error('الجرد مُقفل — أعد فتحه لإضافة أصول');
+        const code = String(x.FIXEDASSETNUMBER || '').trim();
+        if (!code) return;
+        const a = ctx.asset(code);
+        l = { LINEID: 'L' + Utilities.getUuid().replace(/-/g, '').slice(0, 12).toUpperCase(), COUNTID: h.COUNTID, FIXEDASSETNUMBER: a ? a.FIXEDASSETNUMBER : code,
+          ASSETNAME: a ? a.NAME || '' : String(x.ASSETNAME || ''), INREGISTER: 'No', EXP_LOCATION: a ? a.LOCATION || '' : '', EXP_BUILDING: a ? a.BUILDING || '' : '',
+          EXP_ROOMNUMBER: a ? a.ROOMNUMBER || '' : '', EXP_RESPONSIBLE: a ? a.RESPONSIBLE || '' : '', EXP_QTY: a ? num_(a.QUANTITY) || 1 : '', NBV: '', FOUND: 'Yes' };
+        i = appendRow_(lt, l);
+        byAsset[low_(l.FIXEDASSETNUMBER)] = i; byId[l.LINEID] = i;
+      }
+      l = lt.rows[i];
+      if (h.STATUS === 'Open') counting.forEach(function (k) {
+        if (x[k] === undefined) return;
+        l[k] = k === 'ACT_QTY' ? (x[k] === '' ? '' : toNum_(x[k], { ar: 'الكمية الفعلية' })) : String(x[k]).trim().slice(0, 300);
+      });
+      if (x.ACTION !== undefined) {
+        if (x.ACTION && !COUNT_ACTIONS.some(function (o) { return o.v === x.ACTION; })) throw new Error('إجراء غير معروف: ' + x.ACTION);
+        l.ACTION = x.ACTION;
+      }
+      // الموقع الفعلي: الغرفة تملأ المبنى والموقع (ويُتحقق من وجود الأكواد الآن لا عند التسوية)
+      if (h.STATUS === 'Open' && (x.ACT_ROOMNUMBER !== undefined || x.ACT_BUILDING !== undefined || x.ACT_LOCATION !== undefined)) {
+        try { deriveChain_(ctx, l, ACT_LOCATION_CHAIN); } catch (e) { throw new Error(l.FIXEDASSETNUMBER + ': ' + e.message); }
+      }
+      if (l.FOUND === 'Yes' && l.INREGISTER === 'Yes') ['LOCATION', 'BUILDING', 'ROOMNUMBER'].forEach(function (k) { if (l['ACT_' + k] === '') l['ACT_' + k] = l['EXP_' + k]; });
+      l.RESULT = h.STATUS === 'Open' && l.FOUND === '' ? 'NotCounted' : countResult_(l, ctx);
+      writeRow_(lt, i, l);
+      n++;
+    });
+    countTotals_(ctx, h);
+    writeRow_(ctx.table('countheads'), ctx.table('countheads').rows.indexOf(h), h);
+    return { saved: n, expected: h.EXPECTED, found: h.FOUNDCOUNT };
+  });
+}
+
+/** action: close (غير المجرود = مفقود، واقتراح إجراءات) | reopen | settle (تنفيذ التسوية) | delete */
+function countAction(token, id, action) {
+  const s = auth_(token);
+  need_(s, 'stocktake', action === 'settle' ? 'post' : action === 'delete' ? 'delete' : 'approve');
+  return withLock_(function () {
+    const ctx = ctx_(s);
+    const ht = ctx.table('countheads'), lt = ctx.table('countlines');
+    const h = ctx.find('countheads', id);
+    if (!h) throw new Error('الجرد غير موجود');
+    const hi = ht.rows.indexOf(h);
+    const idx = [];
+    lt.rows.forEach(function (l, i) { if (low_(l.COUNTID) === low_(id)) idx.push(i); });
+    if (action === 'delete') {
+      if (h.STATUS !== 'Open') throw new Error('يمكن حذف الجرد المفتوح فقط');
+      deleteRows_(lt, idx); deleteRows_(ht, [hi]);
+      return true;
+    }
+    if (action === 'close') {
+      if (h.STATUS !== 'Open') throw new Error('الجرد ليس مفتوحاً');
+      idx.forEach(function (i) {
+        const l = lt.rows[i];
+        if (l.INREGISTER === 'Yes' && l.FOUND !== 'Yes') l.FOUND = 'No';
+        l.RESULT = countResult_(l, ctx);
+        if (!l.ACTION) l.ACTION = COUNT_DEFAULT_ACTION[l.RESULT] || 'None';
+        writeRow_(lt, i, l);
+      });
+      h.STATUS = 'Closed'; h.CLOSEDBY = s.username;
+    } else if (action === 'reopen') {
+      if (h.STATUS !== 'Closed') throw new Error('يمكن إعادة فتح الجرد المُقفل فقط (قبل التسوية)');
+      h.STATUS = 'Open'; h.CLOSEDBY = '';
+    } else if (action === 'settle') {
+      if (h.STATUS !== 'Closed') throw new Error('أقفل الجرد أولاً ثم نفّذ التسوية');
+      return settleCount_(ctx, h, hi, idx);
+    } else throw new Error('إجراء غير معروف');
+    countTotals_(ctx, h);
+    writeRow_(ht, hi, h);
+    return { status: h.STATUS };
+  });
+}
+
+/** تنفيذ التسوية: نقل المواقع (مستند نقل مسودة)، تعديل الكميات، وشطب المفقود (قيد مُرحّل + حالة الدفتر "مخرَّد"). */
+function settleCount_(ctx, h, hi, idx) {
+  const lt = ctx.table('countlines');
+  const lines = idx.map(function (i) { return lt.rows[i]; });
+  const out = { transfer: '', voucher: '', qty: 0, writeoff: 0, register: 0 };
+  checkOpenPeriod_(ctx, h.COUNTDATE, 'التسوية');
+  // 1) شطب المفقود — التحقق أولاً قبل أي كتابة
+  const wo = lines.filter(function (l) { return l.ACTION === 'WriteOff'; });
+  const books = primaryBooks_(ctx.table('books').rows);
+  const legs = [];
+  if (wo.length) {
+    const notInGl = {};
+    faOpeningRows_(ctx).rows.forEach(function (r) { notInGl[low_(r.asset)] = 1; });
+    wo.forEach(function (l) {
+      if (l.RESULT !== 'Missing') throw new Error('الشطب للأصول المفقودة فقط: ' + l.FIXEDASSETNUMBER);
+      const a = ctx.asset(l.FIXEDASSETNUMBER);
+      const b = books[low_(l.FIXEDASSETNUMBER)];
+      if (!a || !b) throw new Error('الأصل ' + l.FIXEDASSETNUMBER + ' بدون دفتر');
+      if (notInGl[low_(a.FIXEDASSETNUMBER)]) throw new Error('قيم الأصل ' + a.FIXEDASSETNUMBER + ' غير مُقيّدة في الحسابات — أنشئ قيد الأرصدة الافتتاحية للأصول أولاً (دفاتر الأصول)');
+      const g = ctx.find('groups', a.FIXEDASSETGROUPID) || {};
+      const cost = round_(num_(b.ACQUISITIONPRICE), 3), accum = round_(num_(b.ACCUMULATEDDEPRECIATION), 3), nbv = round_(cost - accum, 3);
+      if (cost && !g.ASSETACCOUNT) throw new Error('مجموعة ' + a.FIXEDASSETGROUPID + ' بدون حساب أصل');
+      if (accum && !g.ACCUMDEPACCOUNT) throw new Error('مجموعة ' + a.FIXEDASSETGROUPID + ' بدون حساب مجمع إهلاك');
+      if (nbv && !g.DISPOSALACCOUNT) throw new Error('مجموعة ' + a.FIXEDASSETGROUPID + ' بدون حساب أرباح/خسائر الاستبعاد');
+      const u = { ou: a.OPERATINGUNIT, s1: a.SUB1_OPERATINGUNIT, s2: a.SUB2_OPERATINGUNIT, ref: a.FIXEDASSETNUMBER };
+      const note = 'شطب أصل مفقود بالجرد ' + h.COUNTID + ' — ' + a.FIXEDASSETNUMBER;
+      if (accum) legs.push(Object.assign({ acc: g.ACCUMDEPACCOUNT, debit: accum, credit: 0, note: note }, u));
+      if (nbv > 0) legs.push(Object.assign({ acc: g.DISPOSALACCOUNT, debit: nbv, credit: 0, note: note }, u));
+      if (nbv < 0) legs.push(Object.assign({ acc: g.DISPOSALACCOUNT, debit: 0, credit: -nbv, note: note }, u));
+      if (cost) legs.push(Object.assign({ acc: g.ASSETACCOUNT, debit: 0, credit: cost, note: note }, u));
+    });
+  }
+  // 2) نقل المواقع (مستند نقل مسودة يعتمده المستخدم من صفحة نقل الأصول)
+  const mv = lines.filter(function (l) { return l.ACTION === 'UpdateLocation'; });
+  ctx.trfNo = '';
+  mv.forEach(function (l) {
+    const a = ctx.asset(l.FIXEDASSETNUMBER);
+    if (!a) throw new Error('لا يمكن نقل أصل غير مسجل: ' + l.FIXEDASSETNUMBER);
+    const rec = { TRANSFERNUMBER: ctx.transferNo(), TRANSFERDATE: h.COUNTDATE, REASON: 'تسوية الجرد ' + h.COUNTID, FIXEDASSETNUMBER: a.FIXEDASSETNUMBER };
+    TRF_FIELDS.forEach(function (k) { rec['TO_' + k] = a[k] || ''; });
+    TRF_LOC.forEach(function (k) { if (l['ACT_' + k] !== '') rec['TO_' + k] = l['ACT_' + k]; });
+    commit_('transfers', prepare_('transfers', rec, 'add', ctx), ctx);
+    l.ACTIONREF = ctx.trfNo;
+  });
+  out.transfer = ctx.trfNo || '';
+  // 3) الكميات
+  const at = ctx.table('assets');
+  lines.filter(function (l) { return l.ACTION === 'UpdateQty'; }).forEach(function (l) {
+    const a = ctx.asset(l.FIXEDASSETNUMBER);
+    if (!a || l.ACT_QTY === '') return;
+    a.QUANTITY = num_(l.ACT_QTY); a.MODIFIEDBY = ctx.s.username; a.MODIFIEDON = stamp_();
+    writeRow_(at, at.rows.indexOf(a), a);
+    l.ACTIONREF = 'QTY ' + l.EXP_QTY + ' → ' + l.ACT_QTY;
+    out.qty++;
+  });
+  // 4) قيد الشطب + حالة الدفاتر
+  if (legs.length) {
+    const v = autoVoucher_(ctx, { TRANSDATE: h.COUNTDATE, JOURNALNAME: 'GJ', DESCRIPTION: 'شطب الأصول المفقودة — جرد ' + h.COUNTID, REFERENCE: h.COUNTID, SOURCE: 'Count', SOURCEREF: h.COUNTID }, legs);
+    writeVoucher_(ctx, v);
+    out.voucher = v.head.rec.VOUCHER;
+    const bt = ctx.table('books');
+    wo.forEach(function (l) {
+      bt.rows.forEach(function (b, i) {
+        if (low_(b.FIXEDASSETNUMBER) !== low_(l.FIXEDASSETNUMBER)) return;
+        b.STATUS = 'Scrapped'; b.MODIFIEDBY = ctx.s.username; b.MODIFIEDON = stamp_();
+        writeRow_(bt, i, b);
+      });
+      l.ACTIONREF = out.voucher;
+    });
+    out.writeoff = wo.length;
+  }
+  out.register = lines.filter(function (l) { return l.ACTION === 'Register'; }).length;
+  idx.forEach(function (i) { writeRow_(lt, i, lt.rows[i]); });
+  h.STATUS = 'Settled'; h.SETTLEDBY = ctx.s.username; h.SETTLEDON = stamp_();
+  countTotals_(ctx, h);
+  writeRow_(ctx.table('countheads'), hi, h);
   return out;
 }
 

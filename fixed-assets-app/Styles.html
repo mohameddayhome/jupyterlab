@@ -379,6 +379,15 @@
   .note.fa-warn { background: #fff4ce; border-color: #f2c94c; color: #3b2f00; } .note.fa-warn a { font-weight: 700; text-decoration: underline; cursor: pointer; }
   table.stmt.fs-map select.inp.sm { height: 28px; padding: 0 6px; font-size: 12px; max-width: 290px; } table.stmt.fs-map tr.fs-bad td { background: #fdf3f4; }
   table.stmt.fs-map tr.r-grp td { font-weight: 600; color: var(--primary-dark); }
+  .cnt-tiles { margin-bottom: 12px; } .cnt-scan { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 4px 18px; padding: 12px 14px; margin-bottom: 12px; }
+  .cnt-scan .fgroup { width: 100%; max-width: none; margin: 0; } .cnt-where { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .cnt-where label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #605e5c; }
+  .cnt-scan-in { font-size: 18px; height: 44px; border: 2px solid var(--primary) !important; } .cnt-last { min-height: 26px; margin-top: 8px; }
+  .cnt-msg { display: inline-block; padding: 4px 10px; border-radius: 3px; font-weight: 600; } .cnt-msg.ok { background: #dff6dd; color: #0b6a0b; } .cnt-msg.warn { background: #fff4ce; color: #6b4e00; } .cnt-msg.err { background: #fde7e9; color: #a4262c; }
+  table.stmt.cnt-grid td { vertical-align: middle; } table.stmt.cnt-grid .inp.sm { height: 28px; padding: 0 6px; font-size: 12px; min-width: 80px; }
+  table.stmt.cnt-grid tr.cnt-Missing td { background: #fdf3f4; } table.stmt.cnt-grid tr.cnt-LocationDiff td, table.stmt.cnt-grid tr.cnt-QtyDiff td { background: #fffaeb; }
+  table.stmt.cnt-grid tr.cnt-ExtraRegistered td, table.stmt.cnt-grid tr.cnt-ExtraUnregistered td { background: #f0f6fc; }
+  .seg button b { font-weight: 700; opacity: .75; margin-inline-start: 4px; } ul.cnt-sum { padding-inline-start: 18px; line-height: 1.9; margin-top: 0; }
+  .doc table.cnt-print td.box { text-align: center; font-size: 16px; } .doc table.cnt-print td { height: 22px; }
   table.gl-grid .c-item { width: 180px; } table.gl-grid .c-qty { width: 64px; }
   table.gl-grid td.la, table.gl-grid td.lt { padding: 0 8px; color: #3b3a39; }
   table.gl-grid.inv-grid tfoot td { padding: 5px 8px; } table.gl-grid.inv-grid tfoot .ft-l { text-align: end; }

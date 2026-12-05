@@ -688,6 +688,7 @@
     { id: 'transactions', icon: 'list', ar: 'حركات الأصول الثابتة', en: 'Fixed asset transactions', perm: 'journal' },
     { id: 'transfers', icon: 'transfer', ar: 'نقل الأصول', en: 'Asset transfers', perm: 'transfers' },
     { id: 'barcodes', icon: 'barcode', ar: 'طباعة الباركود', en: 'Barcode labels', perm: 'assets' },
+    { id: 'stocktake', icon: 'check', ar: 'جرد الأصول', en: 'Asset count', perm: 'stocktake' },
     { id: 'depreciation', icon: 'clock', ar: 'الإهلاك التلقائي', en: 'Depreciation', perm: 'depreciation' },
     { id: 'reports', icon: 'chart', ar: 'تقارير الأصول', en: 'Asset reports', perm: 'reports' },
     { h: 1, ar: 'المحاسبة', en: 'Accounting' },
@@ -785,6 +786,7 @@
         case 'reports': return await pageReports();
         case 'budgets': return await (S.view.id ? pageBudgetDoc() : pageBudgetList());
         case 'account': return pageAccount();
+        case 'stocktake': return await (S.view.id ? pageCountDoc() : pageCounts());
         case 'salesdash': return go('dashboard', { tab: 'sales' });   // الرابط القديم
         case 'salesinv': case 'purchinv': case 'custnotes': case 'vendnotes': return await (S.view.id ? pageInvDoc() : pageInvList());
         case 'cashvouchers': return await (S.view.no ? pageCashDoc() : pageCashList());
@@ -1723,7 +1725,7 @@
     }).sort(function (a, b) { return String(b.TRANSFERNUMBER).localeCompare(String(a.TRANSFERNUMBER), undefined, { numeric: true }); });
   }
   function trfLines(n) { return (S.data.transfers || []).filter(function (r) { return r.TRANSFERNUMBER === n; }); }
-  function stBadge(st) { return st === 'Mixed' ? '<span class="badge b-warn">' + T('مختلط', 'Mixed') + '</span>' : badge('journal', st); }
+  function trfBadge(st) { return st === 'Mixed' ? '<span class="badge b-warn">' + T('مختلط', 'Mixed') + '</span>' : badge('journal', st); }
 
   /** وصف مختصر للموقع والوحدة (من / إلى). */
   function placeText(r, p) {
@@ -1758,7 +1760,7 @@
           { k: 'TRANSFERDATE', label: T('التاريخ', 'Date') },
           { k: 'REASON', label: T('السبب', 'Reason') },
           { k: 'LINES', label: T('عدد الأصول', 'Assets'), num: true },
-          { k: 'STATUS', label: T('الحالة', 'Status'), html: function (r) { return stBadge(r.STATUS); }, text: function (r) { return r.STATUS; } },
+          { k: 'STATUS', label: T('الحالة', 'Status'), html: function (r) { return trfBadge(r.STATUS); }, text: function (r) { return r.STATUS; } },
           { k: 'CREATEDBY', label: T('أنشئ بواسطة', 'Created by') }
         ]
       }) + '</div></div>';
@@ -1786,7 +1788,7 @@
       { icon: 'list', ar: 'طباعة محضر النقل', en: 'Print transfer form', on: 'FA.trfPrint()', dis: !lines.length },
       { icon: 'download', ar: 'تصدير إلى Excel', en: 'Export to Excel', on: "FA.exportTrfDoc()" }
     ]) + phead('<a onclick="FA.go(\'transfers\')">' + esc(L(s.title)) + '</a>' + (info && info.REASON ? ' | ' + esc(info.REASON) : ''),
-      esc(n) + ' ' + stBadge(status)) +
+      esc(n) + ' ' + trfBadge(status)) +
       '<div class="content"><div class="card">' + grid('trflines', {
         rows: function () { return trfLines(n); }, key: function (r) { return r.LINEID; }, select: draft,
         open: function (r) { trfLineDlg(r); },
@@ -4386,7 +4388,7 @@
       '|',
       { icon: 'refresh', ar: 'تحديث', en: 'Refresh', on: 'FA.bcRefresh()' },
       { icon: 'download', ar: 'Excel', en: 'Excel', on: 'FA.bcExport()' },
-      { icon: 'list', ar: 'طباعة', en: 'Print', on: 'FA.bcPrint()' }
+      { icon: 'list', ar: 'طباعة', en: 'Print', on: 'FA.bctlPrint()' }
     ]);
     $('#main').innerHTML = head + phead(T('المحاسبة', 'Accounting'), esc(S.bcTitle)) +
       '<div class="content"><div class="card">' + filters + '<div class="gridwrap" style="max-height:none">' + rep.html + '</div></div>' +
@@ -4455,7 +4457,274 @@
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[S.b.settings.ORGNAME], [S.bcTitle], []].concat(S.bcRep.aoa)), 'Budget');
     XLSX.writeFile(wb, 'budget_control_' + S.bcF.year + '.xlsx');
   }
-  function bcPrint() { printDoc('<div class="doc" dir="' + document.documentElement.dir + '">' + printHeader(S.bcTitle) + S.bcRep.html + '</div>', 'landscape'); }
+  function bctlPrint() { printDoc('<div class="doc" dir="' + document.documentElement.dir + '">' + printHeader(S.bcTitle) + S.bcRep.html + '</div>', 'landscape'); }
+
+  /* ======================= Asset counts (جرد الأصول) ======================= */
+  var CNT_RES = { NotCounted: 'b-gray', Matched: 'b-ok', Missing: 'b-err', LocationDiff: 'b-warn', QtyDiff: 'b-warn', ExtraRegistered: 'b-info', ExtraUnregistered: 'b-info' };
+  function cntResBadge(v) { return v ? '<span class="badge ' + (CNT_RES[v] || 'b-gray') + '">' + esc(displayVal(fld('countlines', 'RESULT'), v)) + '</span>' : ''; }
+  function cntStBadge(v) { return v ? '<span class="badge ' + ({ Open: 'b-info', Closed: 'b-warn', Settled: 'b-ok' }[v] || 'b-gray') + '">' + esc(displayVal(fld('countheads', 'STATUS'), v)) + '</span>' : ''; }
+
+  async function pageCounts() {
+    var s = sch('countheads');
+    crumbs([S.b.settings.ORGNAME, L(s.title)]);
+    await load('countheads');
+    $('#main').innerHTML = apane([
+      can('stocktake', 'add') && { icon: 'plus', ar: 'جرد جديد', en: 'New count', on: 'FA.cntNewDlg()' },
+      '|',
+      { icon: 'refresh', ar: 'تحديث', en: 'Refresh', on: 'FA.cntReload()' },
+      { icon: 'download', ar: 'تصدير إلى Excel', en: 'Export to Excel', on: "FA.exportGrid('countheads','cnts')" }
+    ]) + phead(T('الأصول الثابتة', 'Fixed assets'), esc(L(s.title))) +
+      '<div class="content"><div class="note" style="margin:0 0 12px">' + T('الخطوات: أنشئ جرداً لموقع أو وحدة ← امسح ملصقات الأصول أو علّمها موجودة ← أقفل الجرد فتظهر الفروق ← اختر إجراء كل فرق ← نفّذ التسوية.',
+        'Steps: create a count for a location or unit → scan labels or mark assets found → close the count to see differences → choose an action for each → settle.') + '</div>' +
+      '<div class="card">' + grid('cnts', {
+        rows: function () { return (S.data.countheads || []).slice().sort(function (a, b) { return String(b.COUNTID).localeCompare(String(a.COUNTID), undefined, { numeric: true }); }); },
+        key: function (r) { return r.COUNTID; }, open: function (r) { go('stocktake', { id: r.COUNTID }); },
+        cols: schemaCols('countheads').map(function (c) { if (c.k === 'STATUS') c.html = function (r) { return cntStBadge(r.STATUS); }; return c; })
+      }) + '</div></div>';
+    gridRender('cnts');
+  }
+  async function cntReload() { await Promise.all([load('countheads', true), load('countlines', true)]); render(); }
+  function cntNewDlg() {
+    modal(T('جرد جديد', 'New count'), '<p style="margin-top:0">' + T('حدد نطاق الجرد (اترك الحقل فارغاً لكل الأصول). تُؤخذ لقطة من الأصول القائمة ضمن النطاق بمواقعها المسجلة.',
+      'Choose the scope (leave empty for all). A snapshot of the active assets in scope is taken with their registered locations.') + '</p>' +
+      formHtml('countheads', { COUNTDATE: today() }, true, false, { flat: true, hide: ['COUNTID', 'EXPECTED', 'FOUNDCOUNT', 'MISSINGCOUNT', 'DIFFCOUNT', 'STATUS', 'CLOSEDBY', 'SETTLEDBY', 'SETTLEDON'] }),
+      '<button class="btn pri" onclick="FA.cntCreate()">' + icon('save') + T('إنشاء الجرد', 'Create count') + '</button><button class="btn" onclick="FA.closeModal()">' + T('إلغاء', 'Cancel') + '</button>', { wide: true });
+  }
+  async function cntCreate() {
+    var form = $('#modal [data-form="countheads"]');
+    if (!validateForm(form)) return;
+    try {
+      var r = await api('createCount', S.token, readForm(form));
+      closeModal();
+      toast(T('تم إنشاء الجرد ', 'Created count ') + r.id + ' — ' + r.count + T(' أصل', ' assets'), 'ok');
+      await Promise.all([load('countheads', true), load('countlines', true)]);
+      go('stocktake', { id: r.id });
+    } catch (e) { fail(e); }
+  }
+
+  async function pageCountDoc() {
+    await Promise.all([load('countheads'), load('countlines')]);
+    var id = S.view.id;
+    var h = (S.data.countheads || []).filter(function (x) { return x.COUNTID === id; })[0];
+    if (!h) { go('stocktake'); return; }
+    S.cntHead = h;
+    if (!S.cntLines || S.cntLinesFor !== id) { S.cntLines = (S.data.countlines || []).filter(function (l) { return l.COUNTID === id; }).map(function (l) { return Object.assign({}, l); }); S.cntLinesFor = id; S.cntDirty = {}; }
+    var open = h.STATUS === 'Open', closed = h.STATUS === 'Closed', ed = can('stocktake', 'edit');
+    S.cntF = S.cntF || '';
+    crumbs([S.b.settings.ORGNAME, T('جرد الأصول', 'Asset counts'), id]);
+    var scope = [h.SCOPE_LOCATION && (T('الموقع: ', 'Location: ') + (lookupName('Location', h.SCOPE_LOCATION) || h.SCOPE_LOCATION)),
+      h.SCOPE_SUB2 && (T('الوحدة: ', 'Unit: ') + (lookupName('Sub2_OperatingUnit', h.SCOPE_SUB2) || h.SCOPE_SUB2)),
+      h.SCOPE_GROUP && (T('المجموعة: ', 'Group: ') + (lookupName('AssetGroup', h.SCOPE_GROUP) || h.SCOPE_GROUP))].filter(Boolean).join(' — ') || T('كل الأصول', 'All assets');
+    $('#main').innerHTML = apane([
+      { icon: 'back', ar: 'رجوع', en: 'Back', on: "FA.go('stocktake')", cls: 'back' },
+      ed && h.STATUS !== 'Settled' && { icon: 'save', ar: 'حفظ', en: 'Save', on: 'FA.cntSave()' },
+      '|',
+      open && can('stocktake', 'approve') && { icon: 'lock', ar: 'إقفال الجرد وإظهار الفروق', en: 'Close & show differences', on: "FA.cntAct('close')" },
+      closed && can('stocktake', 'approve') && { icon: 'undo', ar: 'إعادة فتح', en: 'Reopen', on: "FA.cntAct('reopen')" },
+      closed && can('stocktake', 'post') && { icon: 'send', ar: 'تنفيذ التسوية', en: 'Settle', on: 'FA.cntSettleDlg()', cls: 'pri' },
+      '|',
+      { icon: 'list', ar: 'طباعة ورقة الجرد', en: 'Print count sheet', on: 'FA.cntPrint(0)' },
+      !open && { icon: 'list', ar: 'طباعة تقرير الفروق', en: 'Print differences', on: 'FA.cntPrint(1)' },
+      { icon: 'download', ar: 'Excel', en: 'Excel', on: 'FA.cntExport()' },
+      open && can('stocktake', 'delete') && { icon: 'trash', ar: 'حذف', en: 'Delete', on: "FA.cntAct('delete')", cls: 'danger' }
+    ]) + phead('<a onclick="FA.go(\'stocktake\')">' + T('جرد الأصول', 'Asset counts') + '</a> | ' + esc(scope),
+      T('جرد ', 'Count ') + esc(id) + ' <small style="font-size:13px;color:#605e5c;font-weight:400">' + esc(h.COUNTDATE) + (h.DESCRIPTION ? ' — ' + esc(h.DESCRIPTION) : '') + '</small> ' + cntStBadge(h.STATUS)) +
+      '<div class="content"><div class="tiles cnt-tiles" id="cntTiles"></div>' +
+      (open && ed ? '<div class="card cnt-scan"><div class="fgroup"><h5>' + T('موقع الجرد الحالي (يُسجَّل للأصول التي تمسحها)', 'Where you are counting now (recorded for scanned assets)') + '</h5>' +
+        '<div class="cnt-where">' + ['LOCATION', 'BUILDING', 'ROOMNUMBER'].map(function (k, i) {
+          var lk = ['Location', 'Building', 'Room'][i];
+          return '<label>' + esc(T(['الموقع', 'المبنى', 'الغرفة'][i], ['Location', 'Building', 'Room'][i])) + '<input class="inp" id="cw_' + k + '" list="dl_cw_' + k + '" dir="ltr" value="' + esc((S.cntWhere || {})[k] || '') + '" onchange="FA.cntWhere(\'' + k + '\', this.value)"><datalist id="dl_cw_' + k + '">' + datalistOpts(lk, null, {}) + '</datalist></label>';
+        }).join('') + '</div></div>' +
+        '<div class="fgroup"><h5>' + T('مسح الباركود / QR', 'Scan barcode / QR') + '</h5><input class="inp cnt-scan-in" id="cntScan" dir="ltr" autocomplete="off" placeholder="' + T('امسح الملصق أو اكتب رقم الأصل ثم Enter', 'Scan a label or type the asset number, then Enter') + '">' +
+        '<div class="cnt-last" id="cntLast"></div></div></div>' : '') +
+      '<div class="card"><div class="sd-h"><div class="seg" id="cntSeg" style="margin:0"></div>' +
+      (open && ed ? '<button class="btn sm" onclick="FA.cntMarkAll()">' + icon('check') + T('تعليم المعروض كموجود في مكانه', 'Mark shown as found in place') + '</button>' : '') + '</div>' +
+      '<div class="gridwrap" style="max-height:none"><table class="stmt cnt-grid"><thead id="cntHead"></thead><tbody id="cntBody"></tbody></table></div></div>' +
+      '<datalist id="dl_cnt_room">' + datalistOpts('Room', null, {}) + '</datalist></div>';
+    drawCount();
+    var sc = $('#cntScan');
+    if (sc) { sc.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); cntScan(sc.value); sc.value = ''; } }); setTimeout(function () { sc.focus(); }, 50); }
+  }
+  /** نتيجة محلية مبدئية (الخادم يحسبها نهائياً عند الحفظ). */
+  function cntLocalResult(l) {
+    if (l.INREGISTER !== 'Yes') return refFind(S.b.refs.assets, l.FIXEDASSETNUMBER) ? 'ExtraRegistered' : 'ExtraUnregistered';
+    if (l.FOUND === 'No') return 'Missing';
+    if (l.FOUND !== 'Yes') return S.cntHead.STATUS === 'Open' ? 'NotCounted' : 'Missing';
+    var loc = ['LOCATION', 'BUILDING', 'ROOMNUMBER'].some(function (k) { return l['ACT_' + k] && low(l['ACT_' + k]) !== low(l['EXP_' + k]); });
+    if (loc) return 'LocationDiff';
+    if (l.ACT_QTY !== '' && l.ACT_QTY !== undefined && Math.abs((Number(l.ACT_QTY) || 0) - (Number(l.EXP_QTY) || 1)) > 0.0005) return 'QtyDiff';
+    return 'Matched';
+  }
+  function drawCount() {
+    var h = S.cntHead, open = h.STATUS === 'Open', closed = h.STATUS === 'Closed', ed = can('stocktake', 'edit') && h.STATUS !== 'Settled';
+    var ls = S.cntLines;
+    ls.forEach(function (l) { l.RESULT = h.STATUS === 'Settled' ? l.RESULT : cntLocalResult(l); });
+    var cnt = function (r) { return ls.filter(function (l) { return l.RESULT === r; }).length; };
+    var reg = ls.filter(function (l) { return l.INREGISTER === 'Yes'; });
+    var missV = ls.filter(function (l) { return l.RESULT === 'Missing'; }).reduce(function (a, l) { return a + (Number(l.NBV) || 0); }, 0);
+    var t = function (label, v, sub) { return '<div class="tile" style="cursor:default"><div class="t">' + esc(label) + '</div><div class="v" dir="ltr">' + esc(String(v)) + '</div><div class="d">' + esc(sub || '') + '</div></div>'; };
+    $('#cntTiles').innerHTML = t(T('المسجل', 'Registered'), reg.length, T('أصل ضمن نطاق الجرد', 'assets in scope')) +
+      t(T('تم العثور', 'Found'), reg.filter(function (l) { return l.FOUND === 'Yes'; }).length, reg.length ? fmtNum(reg.filter(function (l) { return l.FOUND === 'Yes'; }).length / reg.length * 100, 0) + '%' : '') +
+      (open ? t(T('لم يُجرد بعد', 'Not counted yet'), cnt('NotCounted'), '') : t(T('مفقود', 'Missing'), cnt('Missing'), T('صافي القيمة: ', 'NBV: ') + fmtNum(missV, 0))) +
+      t(T('فروق موقع / كمية', 'Location / qty differences'), cnt('LocationDiff') + cnt('QtyDiff'), cnt('LocationDiff') + T(' موقع، ', ' location, ') + cnt('QtyDiff') + T(' كمية', ' qty')) +
+      t(T('زائد عن السجل', 'Extra'), cnt('ExtraRegistered') + cnt('ExtraUnregistered'), cnt('ExtraUnregistered') + T(' غير مسجل', ' unregistered'));
+    var segs = [['', T('الكل', 'All'), ls.length]].concat(['NotCounted', 'Matched', 'Missing', 'LocationDiff', 'QtyDiff', 'ExtraRegistered', 'ExtraUnregistered'].map(function (r) {
+      return [r, displayVal(fld('countlines', 'RESULT'), r), cnt(r)];
+    })).filter(function (x) { return !x[0] || x[2]; });
+    $('#cntSeg').innerHTML = segs.map(function (x) { return '<button class="' + (x[0] === S.cntF ? 'on' : '') + '" onclick="FA.cntFilter(\'' + x[0] + '\')">' + esc(x[1]) + ' <b>' + x[2] + '</b></button>'; }).join('');
+    var showAct = !open;
+    $('#cntHead').innerHTML = '<tr><th>#</th><th>' + T('رقم الأصل', 'Asset') + '</th><th>' + T('الاسم', 'Name') + '</th><th>' + T('الموقع المسجل', 'Registered location') + '</th><th class="n">' + T('الكمية', 'Qty') + '</th>' +
+      '<th>' + T('موجود؟', 'Found?') + '</th><th>' + T('الغرفة الفعلية', 'Actual room') + '</th><th class="n">' + T('الكمية الفعلية', 'Actual qty') + '</th><th>' + T('حالة الأصل', 'Condition') + '</th><th>' + T('ملاحظة', 'Note') + '</th>' +
+      '<th>' + T('النتيجة', 'Result') + '</th>' + (showAct ? '<th>' + T('إجراء التسوية', 'Action') + '</th><th>' + T('المستند', 'Document') + '</th>' : '') + '</tr>';
+    var rows = ls.map(function (l, i) { return { l: l, i: i }; }).filter(function (x) { return !S.cntF || x.l.RESULT === S.cntF; });
+    var sel = function (i, k, opts, v, dis) {
+      return '<select class="inp sm" ' + (dis ? 'disabled' : '') + ' onchange="FA.cntCell(' + i + ',\'' + k + '\',this.value)">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === (v || '') ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
+    };
+    var actOpts = function (r) {
+      var all = fld('countlines', 'ACTION').opts.map(function (o) { return [o.v, L(o)]; });
+      var ok = { Matched: ['None'], LocationDiff: ['UpdateLocation', 'None'], QtyDiff: ['UpdateQty', 'None'], Missing: ['Investigate', 'WriteOff', 'None'],
+        ExtraRegistered: ['UpdateLocation', 'None'], ExtraUnregistered: ['Register', 'None'] }[r] || ['None'];
+      return all.filter(function (o) { return ok.indexOf(o[0]) >= 0; });
+    };
+    $('#cntBody').innerHTML = rows.map(function (x) {
+      var l = x.l, i = x.i, edC = ed && open;
+      var regLoc = [l.EXP_LOCATION, l.EXP_BUILDING, l.EXP_ROOMNUMBER].filter(String).join(' / ');
+      return '<tr class="r-acc cnt-' + l.RESULT + '"><td>' + (i + 1) + '</td><td><bdi>' + esc(l.FIXEDASSETNUMBER) + '</bdi></td><td>' + esc(l.ASSETNAME) + '</td><td><bdi>' + esc(regLoc || '—') + '</bdi></td>' +
+        '<td class="n">' + (l.EXP_QTY !== '' ? fmtNum(l.EXP_QTY, 0) : '') + '</td>' +
+        '<td>' + (l.INREGISTER === 'Yes' ? sel(i, 'FOUND', [['', '—'], ['Yes', T('نعم', 'Yes')], ['No', T('لا', 'No')]], l.FOUND, !edC) : '<span class="badge b-info">' + T('زائد', 'Extra') + '</span>') + '</td>' +
+        '<td>' + (edC ? '<input class="inp sm" list="dl_cnt_room" dir="ltr" value="' + esc(l.ACT_ROOMNUMBER || '') + '" onchange="FA.cntCell(' + i + ',\'ACT_ROOMNUMBER\',this.value)">' : '<bdi>' + esc([l.ACT_LOCATION, l.ACT_BUILDING, l.ACT_ROOMNUMBER].filter(String).join(' / ')) + '</bdi>') + '</td>' +
+        '<td class="n">' + (edC ? '<input class="inp sm num" style="width:70px" inputmode="decimal" value="' + esc(l.ACT_QTY === undefined ? '' : l.ACT_QTY) + '" onchange="FA.cntCell(' + i + ',\'ACT_QTY\',this.value)">' : (l.ACT_QTY !== '' ? fmtNum(l.ACT_QTY, 0) : '')) + '</td>' +
+        '<td>' + sel(i, 'CONDITION', [['', '—']].concat(fld('countlines', 'CONDITION').opts.map(function (o) { return [o.v, L(o)]; })), l.CONDITION, !edC) + '</td>' +
+        '<td>' + (edC ? '<input class="inp sm" value="' + esc(l.NOTE || '') + '" onchange="FA.cntCell(' + i + ',\'NOTE\',this.value)">' : esc(l.NOTE || '')) + '</td>' +
+        '<td>' + cntResBadge(l.RESULT) + '</td>' +
+        (showAct ? '<td>' + sel(i, 'ACTION', actOpts(l.RESULT), l.ACTION, !(ed && closed)) + '</td><td><bdi>' + esc(l.ACTIONREF || '') + '</bdi></td>' : '') + '</tr>';
+    }).join('') || '<tr class="r-note"><td colspan="13">' + T('لا توجد سطور بهذا الفلتر', 'No lines for this filter') + '</td></tr>';
+  }
+  function cntFilter(f) { S.cntF = f; drawCount(); }
+  function cntWhere(k, v) { S.cntWhere = S.cntWhere || {}; S.cntWhere[k] = v.trim(); }
+  function cntMark(l) { S.cntDirty[l.LINEID || ('new:' + low(l.FIXEDASSETNUMBER))] = l; clearTimeout(S.cntTimer); S.cntTimer = setTimeout(cntSave, 2500); }
+  function cntCell(i, k, v) {
+    var l = S.cntLines[i];
+    l[k] = k === 'ACT_QTY' ? (v === '' ? '' : parseNum(v)) : v;
+    if (k === 'ACT_ROOMNUMBER') {   // الغرفة تملأ المبنى والموقع
+      var r = refFind(S.b.lookups.Room, v), b = r && refFind(S.b.lookups.Building, r.p);
+      l.ACT_BUILDING = r ? r.p || '' : ''; l.ACT_LOCATION = b ? b.p || '' : '';
+      if (v && l.FOUND !== 'Yes' && l.INREGISTER === 'Yes') l.FOUND = 'Yes';
+    }
+    cntMark(l);
+    drawCount();
+  }
+  /** مسح ملصق: يُعلَّم الأصل موجوداً في موقع الجرد الحالي، أو يُضاف كزائد. */
+  function cntScan(code) {
+    code = String(code || '').trim();
+    if (!code) return;
+    var w = S.cntWhere || {}, now = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    var l = S.cntLines.filter(function (x) { return low(x.FIXEDASSETNUMBER) === low(code); })[0], msg, cls;
+    if (l) {
+      var again = l.FOUND === 'Yes';
+      l.FOUND = 'Yes'; l.SCANNEDAT = now;
+      ['LOCATION', 'BUILDING', 'ROOMNUMBER'].forEach(function (k) { if (w[k]) l['ACT_' + k] = w[k]; });
+      if (w.ROOMNUMBER && !w.BUILDING) { var r = refFind(S.b.lookups.Room, w.ROOMNUMBER), b = r && refFind(S.b.lookups.Building, r.p); l.ACT_BUILDING = r ? r.p || '' : l.ACT_BUILDING; l.ACT_LOCATION = b ? b.p || '' : l.ACT_LOCATION; }
+      msg = (again ? T('مُسح سابقاً: ', 'Already scanned: ') : '✓ ') + l.FIXEDASSETNUMBER + ' — ' + l.ASSETNAME; cls = again ? 'warn' : 'ok';
+    } else {
+      var a = refFind(S.b.refs.assets, code);
+      l = { FIXEDASSETNUMBER: a ? a.c : code, ASSETNAME: a ? a.n : '', INREGISTER: 'No', FOUND: 'Yes', EXP_QTY: '', ACT_QTY: '', SCANNEDAT: now,
+        ACT_LOCATION: w.LOCATION || '', ACT_BUILDING: w.BUILDING || '', ACT_ROOMNUMBER: w.ROOMNUMBER || '', EXP_LOCATION: a ? a.loc || '' : '', EXP_BUILDING: a ? a.bld || '' : '', EXP_ROOMNUMBER: a ? a.room || '' : '' };
+      S.cntLines.push(l);
+      msg = (a ? T('زائد — مسجل خارج نطاق الجرد: ', 'Extra — registered outside the scope: ') : T('زائد — غير مسجل: ', 'Extra — not registered: ')) + l.FIXEDASSETNUMBER + (l.ASSETNAME ? ' — ' + l.ASSETNAME : ''); cls = 'err';
+    }
+    cntMark(l);
+    var box = $('#cntLast'); if (box) box.innerHTML = '<span class="cnt-msg ' + cls + '">' + esc(msg) + '</span>';
+    drawCount();
+  }
+  function cntMarkAll() {
+    var n = 0;
+    S.cntLines.forEach(function (l) {
+      if (S.cntF && l.RESULT !== S.cntF) return;
+      if (l.INREGISTER === 'Yes' && l.FOUND !== 'Yes') { l.FOUND = 'Yes'; cntMark(l); n++; }
+    });
+    toast(T('تم تعليم ', 'Marked ') + n + T(' أصل كموجود في مكانه المسجل', ' assets as found in place'), 'ok');
+    drawCount();
+  }
+  async function cntSave(quiet) {
+    clearTimeout(S.cntTimer);
+    var dirty = Object.keys(S.cntDirty || {}).map(function (k) { return S.cntDirty[k]; });
+    if (!dirty.length) { if (quiet !== true) toast(T('لا توجد تغييرات', 'No changes'), 'ok'); return true; }
+    S.cntDirty = {};
+    try {
+      var r = await api('saveCountLines', S.token, S.view.id, dirty.map(function (l) {
+        return { LINEID: l.LINEID || '', FIXEDASSETNUMBER: l.FIXEDASSETNUMBER, ASSETNAME: l.ASSETNAME, FOUND: l.FOUND || '', ACT_LOCATION: l.ACT_LOCATION || '', ACT_BUILDING: l.ACT_BUILDING || '',
+          ACT_ROOMNUMBER: l.ACT_ROOMNUMBER || '', ACT_QTY: l.ACT_QTY === undefined ? '' : l.ACT_QTY, CONDITION: l.CONDITION || '', NOTE: l.NOTE || '', SCANNEDAT: l.SCANNEDAT || '', ACTION: l.ACTION || '' };
+      }));
+      await Promise.all([load('countheads', true), load('countlines', true)]);
+      S.cntLinesFor = '';
+      if (S.page === 'stocktake' && S.view.id) { var f = document.activeElement && document.activeElement.id; await pageCountDoc(); if (f && $('#' + f)) $('#' + f).focus(); }
+      if (quiet !== true) toast(T('تم الحفظ — ', 'Saved — ') + r.saved + T(' سطر', ' lines'), 'ok');
+      return true;
+    } catch (e) { dirty.forEach(function (l) { S.cntDirty[l.LINEID || ('new:' + low(l.FIXEDASSETNUMBER))] = l; }); fail(e); return false; }
+  }
+  async function cntAct(action) {
+    var msgs = { close: T('إقفال الجرد؟ الأصول التي لم تُجرد تُعتبر مفقودة، وتظهر الفروق مع إجراء مقترح لكل منها.', 'Close the count? Uncounted assets become missing, and differences appear with a suggested action.'),
+      reopen: T('إعادة فتح الجرد لمتابعة العد؟', 'Reopen the count?'), delete: T('حذف الجرد وكل سطوره؟', 'Delete the count and its lines?') };
+    if (!(await confirmBox(msgs[action], null, action === 'delete'))) return;
+    if (action !== 'delete' && !(await cntSave(true))) return;
+    try {
+      await api('countAction', S.token, S.view.id, action);
+      toast(T('تم', 'Done'), 'ok');
+      await Promise.all([load('countheads', true), load('countlines', true)]);
+      S.cntLinesFor = ''; S.cntF = '';
+      if (action === 'delete') go('stocktake'); else render();
+    } catch (e) { fail(e); }
+  }
+  function cntSettleDlg() {
+    var ls = S.cntLines, c = function (a) { return ls.filter(function (l) { return l.ACTION === a; }); };
+    var wo = c('WriteOff'), wov = wo.reduce(function (a, l) { return a + (Number(l.NBV) || 0); }, 0);
+    var li = function (n, txt) { return n ? '<li><b>' + n + '</b> — ' + txt + '</li>' : ''; };
+    modal(T('تنفيذ التسوية', 'Settle the count'),
+      '<ul class="cnt-sum">' + li(c('UpdateLocation').length, T('تحديث الموقع: يُنشأ مستند نقل أصول (مسودة) تعتمده وترحّله من صفحة نقل الأصول.', 'Update location: a draft transfer document is created.')) +
+      li(c('UpdateQty').length, T('تعديل الكمية المسجلة في بطاقة الأصل.', 'Update the registered quantity.')) +
+      li(wo.length, T('شطب أصول مفقودة: قيد استبعاد مُرحّل (مجمع الإهلاك + خسارة الاستبعاد ← الأصل) بصافي قيمة ', 'Write off missing assets: a posted disposal entry, NBV ') + fmtNum(wov, 2) + T('، وتصبح دفاترها "مخرَّدة".', '; books become Scrapped.')) +
+      li(c('Investigate').length, T('قيد البحث: لا يُنفّذ لها شيء الآن.', 'Under investigation: nothing is done now.')) +
+      li(c('Register').length, T('تُسجَّل كأصول جديدة يدوياً من صفحة الأصول الثابتة.', 'Register manually as new assets.')) + '</ul>' +
+      '<p class="note">' + T('بعد التسوية يُغلق الجرد نهائياً ولا يمكن تعديله.', 'After settlement the count is final.') + '</p>',
+      '<button class="btn pri" onclick="FA.cntSettleGo()">' + icon('send') + T('تنفيذ التسوية', 'Settle') + '</button><button class="btn" onclick="FA.closeModal()">' + T('إلغاء', 'Cancel') + '</button>');
+  }
+  async function cntSettleGo() {
+    closeModal();
+    if (!(await cntSave(true))) return;
+    try {
+      var r = await api('countAction', S.token, S.view.id, 'settle');
+      toast(T('تمت التسوية', 'Settled') + (r.transfer ? T(' — مستند النقل ', ' — transfer ') + r.transfer : '') + (r.voucher ? T(' — قيد الشطب ', ' — write-off entry ') + r.voucher : ''), 'ok');
+      await Promise.all([load('countheads', true), load('countlines', true), load('transfers', true), load('books', true), load('assets', true)]);
+      S.cntLinesFor = ''; S.fin = null;
+      await refreshRefs();
+      render();
+    } catch (e) { fail(e); }
+  }
+  function cntExport() {
+    exportRows('countlines', S.cntLines, 'Count_' + S.view.id);
+  }
+  /** diff = 0 ورقة جرد فارغة للعد اليدوي، 1 تقرير الفروق. */
+  function cntPrint(diff) {
+    var h = S.cntHead, ls = S.cntLines.filter(function (l) { return !diff || (l.RESULT !== 'Matched'); });
+    var head = diff ? ['#', T('رقم الأصل', 'Asset'), T('الاسم', 'Name'), T('الموقع المسجل', 'Registered'), T('الموقع الفعلي', 'Actual'), T('الكمية م/ف', 'Qty R/A'), T('النتيجة', 'Result'), T('صافي القيمة', 'NBV'), T('الإجراء', 'Action'), T('المستند', 'Doc')]
+      : ['#', T('رقم الأصل', 'Asset'), T('الاسم', 'Name'), T('الموقع المسجل', 'Registered location'), T('الكمية', 'Qty'), T('موجود', 'Found'), T('الموقع الفعلي', 'Actual location'), T('الكمية الفعلية', 'Actual qty'), T('الحالة', 'Condition'), T('ملاحظات', 'Notes')];
+    var body = ls.map(function (l, i) {
+      var reg = esc([l.EXP_LOCATION, l.EXP_BUILDING, l.EXP_ROOMNUMBER].filter(String).join(' / '));
+      if (!diff) return '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.FIXEDASSETNUMBER) + '</td><td>' + esc(l.ASSETNAME) + '</td><td>' + reg + '</td><td class="n">' + esc(l.EXP_QTY) + '</td><td class="box">☐</td><td></td><td></td><td></td><td></td></tr>';
+      return '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.FIXEDASSETNUMBER) + '</td><td>' + esc(l.ASSETNAME) + '</td><td>' + reg + '</td><td>' + esc([l.ACT_LOCATION, l.ACT_BUILDING, l.ACT_ROOMNUMBER].filter(String).join(' / ')) +
+        '</td><td class="n">' + esc((l.EXP_QTY !== '' ? l.EXP_QTY : '—') + ' / ' + (l.ACT_QTY !== '' ? l.ACT_QTY : '—')) + '</td><td>' + esc(displayVal(fld('countlines', 'RESULT'), l.RESULT)) + '</td><td class="n">' + (l.NBV !== '' ? fmtNum(l.NBV, 2) : '') +
+        '</td><td>' + esc(displayVal(fld('countlines', 'ACTION'), l.ACTION)) + '</td><td dir="ltr">' + esc(l.ACTIONREF || '') + '</td></tr>';
+    }).join('');
+    var html = '<div class="doc" dir="' + document.documentElement.dir + '">' + printHeader((diff ? T('تقرير فروق الجرد ', 'Count differences ') : T('ورقة جرد الأصول ', 'Asset count sheet ')) + h.COUNTID) +
+      '<table class="meta"><tr><td>' + T('التاريخ: ', 'Date: ') + '<b>' + esc(h.COUNTDATE) + '</b></td><td>' + T('النطاق: ', 'Scope: ') + esc([h.SCOPE_LOCATION, h.SCOPE_SUB2, h.SCOPE_GROUP].filter(String).join(' / ') || T('كل الأصول', 'All')) +
+      '</td><td>' + T('عدد الأصول: ', 'Assets: ') + ls.length + '</td></tr>' + (h.DESCRIPTION ? '<tr><td colspan="3">' + esc(h.DESCRIPTION) + '</td></tr>' : '') + '</table>' +
+      '<table class="lines cnt-print"><thead><tr>' + head.map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>' + body + '</tbody></table>' +
+      '<div class="signs">' + [T('عضو لجنة الجرد', 'Count member'), T('عضو لجنة الجرد', 'Count member'), T('أمين العهدة', 'Custodian'), T('المعتمد', 'Approved by')].map(function (x) {
+        return '<div><b>' + esc(x) + '</b><span>' + T('الاسم:', 'Name:') + '</span><span>' + T('التوقيع:', 'Signature:') + '</span></div>';
+      }).join('') + '</div></div>';
+    printDoc(html, 'landscape');
+  }
 
   /* ======================= Print options (orientation / paper / margins) ======================= */
   function printPrefs() {
@@ -4647,7 +4916,7 @@
     var p = {};
     S.b.permPages.forEach(function (pg) { p[pg] = {}; S.b.permActions.forEach(function (a) { p[pg][a] = false; }); });
     var set = function (pages, acts) { pages.forEach(function (pg) { acts.forEach(function (a) { p[pg][a] = true; }); }); };
-    var data = ['assets', 'books', 'journal', 'vendors', 'masterdata', 'customers', 'banks', 'budget', 'cashvouchers', 'invoices', 'items'];
+    var data = ['assets', 'books', 'journal', 'vendors', 'masterdata', 'customers', 'banks', 'budget', 'cashvouchers', 'invoices', 'items', 'stocktake'];
     if (role === 'SuperAdmin' || role === 'Admin') set(S.b.permPages, S.b.permActions);
     else if (role === 'Accountant') { set(data.concat(['transfers', 'gl']), ['view', 'add', 'edit']); set(['fiscal'], ['view']); set(['depreciation'], ['view', 'add']); set(['reports'], ['view']); set(['cashvouchers', 'invoices', 'budget'], ['post']); }
     else set(data.concat(['reports', 'transfers', 'gl']), ['view']);
@@ -4656,7 +4925,7 @@
   var PAGE_NAMES = { assets: ['الأصول الثابتة', 'Fixed assets'], books: ['دفاتر الأصول', 'Books'], journal: ['يومية الأصول', 'FA journal'],
     vendors: ['الموردون', 'Vendors'], users: ['المستخدمون', 'Users'], settings: ['الإعدادات', 'Settings'],
     depreciation: ['الإهلاك التلقائي', 'Depreciation'], transfers: ['نقل الأصول', 'Asset transfers'], gl: ['القيود المحاسبية', 'Journal entries'], fiscal: ['السنوات المالية والإقفال', 'Fiscal years & closing'], reports: ['التقارير', 'Reports'], masterdata: ['البيانات الأساسية والحسابات', 'Master data & accounts'],
-    customers: ['العملاء وتقاريرهم', 'Customers & reports'], banks: ['الصناديق والبنوك وتقاريرها', 'Cash & banks & reports'], budget: ['الموازنة التقديرية', 'Budgets'], cashvouchers: ['سندات القبض والصرف', 'Receipts & payments'], invoices: ['فواتير المبيعات والمشتريات', 'Sales & purchase invoices'], items: ['الأصناف ومجموعاتها', 'Items & item groups'] };
+    customers: ['العملاء وتقاريرهم', 'Customers & reports'], banks: ['الصناديق والبنوك وتقاريرها', 'Cash & banks & reports'], budget: ['الموازنة التقديرية', 'Budgets'], cashvouchers: ['سندات القبض والصرف', 'Receipts & payments'], invoices: ['فواتير المبيعات والمشتريات', 'Sales & purchase invoices'], items: ['الأصناف ومجموعاتها', 'Items & item groups'], stocktake: ['جرد الأصول', 'Asset counts'] };
   var ACT_NAMES = { view: ['دخول للصفحة', 'View'], add: ['إضافة', 'Add'], edit: ['تعديل', 'Edit'], delete: ['حذف', 'Delete'], approve: ['اعتماد', 'Approve'], post: ['ترحيل', 'Post'] };
 
   async function pageUsers() {
@@ -4986,10 +5255,12 @@
     invReload: invReload, invCell: invCell, invAddLine: invAddLine, invDelLine: invDelLine, invSave: invSave, invCancelDlg: invCancelDlg,
     invAct: invAct, invNote: invNote, pwHint: pwHint, pwShow: pwShow, invDelete: invDelete, invPay: invPay, invPrint: invPrint,
     faOpeningDlg: faOpeningDlg, faOpeningGo: faOpeningGo, sdSet: sdSet, sdRefresh: sdRefresh, sdTable: sdTableToggle, sdExport: sdExport,
+    cntNewDlg: cntNewDlg, cntCreate: cntCreate, cntReload: cntReload, cntFilter: cntFilter, cntWhere: cntWhere, cntCell: cntCell, cntMarkAll: cntMarkAll,
+    cntSave: cntSave, cntAct: cntAct, cntSettleDlg: cntSettleDlg, cntSettleGo: cntSettleGo, cntExport: cntExport, cntPrint: cntPrint,
     cashReload: cashReload, cashSave: cashSave, cashCancelDlg: cashCancelDlg, cashAct: cashAct, cashDelete: cashDelete, cashPrint: cashPrint,
     bgReload: bgReload, bgDeleteSelected: bgDeleteSelected, bgExportAll: bgExportAll, bgCell: bgCell, bgAddLine: bgAddLine, bgDelLine: bgDelLine,
     bgSave: bgSave, bgAct: bgAct, bgExport: bgExport, bgImport: bgImport, bgImportFile: bgImportFile, bgPrint: bgPrint,
-    bcSet: bcSet, bcRefresh: bcRefresh, bcExport: bcExport, bcPrint: bcPrint,
+    bcSet: bcSet, bcRefresh: bcRefresh, bcExport: bcExport, bctlPrint: bctlPrint,
     depCalc: depCalc, depCreate: depCreate, depExport: depExport, repFilter: repFilter, repRefresh: repRefresh, repExport: repExport
   };
 

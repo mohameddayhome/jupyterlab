@@ -16,6 +16,8 @@ const ICONS = {
   users:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a7 7 0 0 1 14 0v1M17 11a3 3 0 1 0 0-6M22 21v-1a5 5 0 0 0-4-5',
   search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5', close:'M6 6l12 12M18 6L6 18',
   key:'M15 3a6 6 0 1 1-4.7 9.7L4 19v2h3v-2h2v-2h2l1.3-1.3', logout:'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
+  back:'M5 12h14M13 6l6 6-6 6', save:'M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7',
+  saveclose:'M5 3h11l3 3v15H5zM8 3v5h7V3M9 15l2 2 4-4',
   waffle:'M4 4h3v3H4zM10.5 4h3v3h-3zM17 4h3v3h-3zM4 10.5h3v3H4zM10.5 10.5h3v3h-3zM17 10.5h3v3h-3zM4 17h3v3H4zM10.5 17h3v3h-3zM17 17h3v3h-3z'
 };
 const icon = n => `<svg class="ic ${n === 'waffle' ? 'fill' : ''}" viewBox="0 0 24 24"><path d="${ICONS[n]}"/></svg>`;
@@ -35,7 +37,7 @@ const S = {
   token: sessionStorage.getItem('fin_token'),
   user: null, d: null, view: 'home',
   filter: { tasks: 'all', projects: 'all' }, q: '', sort: { key: null, dir: 1 }, sel: null,
-  users: [], rpt: { scope: 'projects', mode: 'month', from: '', to: '', cat: '' }
+  users: [], rec: null, rpt: { scope: 'projects', mode: 'month', from: '', to: '', cat: '', subs: true }
 };
 const canEdit = () => S.user && S.user.role !== 'viewer';
 const isAdmin = () => S.user && S.user.role === 'admin';
@@ -113,12 +115,15 @@ async function loadApp() {
 }
 
 async function refreshData() {
+  if (S.view === 'record') return reloadRecord();
   const b = await api('getBootstrap', S.token);
   S.d = b; render(); toast('تم تحديث البيانات', 'ok');
 }
 
 /* ===================== التنقل ===================== */
-function navigate(view) {
+async function navigate(view) {
+  if (!(await leaveOk())) return;
+  S.rec = null;
   if (view === 'users' && !isAdmin()) view = 'home';
   S.view = view; S.q = ''; S.sel = null; S.sort = { key: null, dir: 1 };
   $$('.sitemap a').forEach(a => a.classList.toggle('active', a.dataset.view === view));
@@ -128,7 +133,7 @@ function navigate(view) {
 }
 
 function render() {
-  ({ home: renderHome, tasks: () => renderGrid('tasks'), projects: () => renderGrid('projects'), report: renderReport, users: renderUsers })[S.view]();
+  ({ home: renderHome, tasks: () => renderGrid('tasks'), projects: () => renderGrid('projects'), report: renderReport, users: renderUsers, record: renderRecord })[S.view]();
 }
 
 /* ===================== شريط الأوامر ===================== */
@@ -195,6 +200,7 @@ const GRIDS = {
       { k: 'assignee', t: 'المكلف بالمهمة' },
       { k: 'remaining', t: 'المتبقي (يوم)', num: 1, f: remCell },
       { k: 'progress', t: 'نسبة الإنجاز', f: progCell },
+      { k: '_subs', t: 'المهام الفرعية', num: 1, nosort: 1, f: (x, r) => subSummary('tasks', r) },
       { k: 'status', t: 'الحالة', f: chip }
     ]
   },
@@ -210,6 +216,7 @@ const GRIDS = {
       { k: 'remaining', t: 'الفترة المتبقية (يوم)', num: 1, f: remCell },
       { k: 'responsible', t: 'الموظف المسئول' },
       { k: 'progress', t: 'نسبة الإنجاز', f: progCell },
+      { k: '_subs', t: 'المراحل', num: 1, nosort: 1, f: (x, r) => subSummary('projects', r) },
       { k: 'status', t: 'الحالة', f: chip }
     ]
   }
@@ -251,7 +258,7 @@ function renderGrid(type) {
       <div class="search">${icon('search')}<input id="q" placeholder="البحث في هذا العرض" value="${esc(S.q)}"></div>
     </div>
     <div class="grid-wrap"><table class="grid">
-      <thead><tr><th class="chk"></th>${g.cols.map(c => `<th data-sort="${c.k}" class="${c.num ? 'num' : ''}">${c.t}<span class="arr">${S.sort.key === c.k ? (S.sort.dir > 0 ? '▲' : '▼') : ''}</span></th>`).join('')}</tr></thead>
+      <thead><tr><th class="chk"></th>${g.cols.map(c => `<th ${c.nosort ? '' : `data-sort="${c.k}"`} class="${c.num ? 'num' : ''}">${c.t}<span class="arr">${S.sort.key === c.k ? (S.sort.dir > 0 ? '▲' : '▼') : ''}</span></th>`).join('')}</tr></thead>
       <tbody id="gridBody"></tbody>
     </table></div>
     <div class="grid-foot" id="gridFoot"></div>`;
@@ -286,6 +293,11 @@ function renderGridBody(type) {
   });
 }
 
+function subSummary(type, r) {
+  const ks = kids(type, r.id);
+  return ks.length ? `<span class="subsum" title="المكتمل من الإجمالي">${ks.filter(k => k.progress >= 100).length}/${ks.length}</span>` : '<span class="muted">—</span>';
+}
+
 const findRec = (type, id) => S.d[GRIDS[type].dataKey].find(r => r.id === id);
 
 // فتح السجل من أي رابط
@@ -294,13 +306,17 @@ $('#content').addEventListener('click', e => {
   if (l) openForm(l.dataset.open, findRec(l.dataset.open, l.dataset.id));
 });
 
-async function deleteRec(type) {
-  const rec = findRec(type, S.sel);
+async function deleteRec(type, id) {
+  const rec = findRec(type, id || S.sel);
   if (!rec) return;
-  if (!await confirmDlg(`هل تريد حذف "${rec.name}"؟ لا يمكن التراجع عن هذا الإجراء.`, 'تأكيد الحذف')) return;
+  const n = kids(type, rec.id).length;
+  const extra = n ? ` سيتم حذف ${n} ${type === 'tasks' ? 'مهام فرعية' : 'مراحل'} مرتبطة به أيضًا.` : '';
+  if (!await confirmDlg(`هل تريد حذف "${rec.name}"؟${extra} لا يمكن التراجع عن هذا الإجراء.`, 'تأكيد الحذف')) return;
   try {
-    const list = await api(type === 'tasks' ? 'deleteTask' : 'deleteProject', S.token, rec.id);
-    S.d[GRIDS[type].dataKey] = list; S.sel = null; render(); toast('تم الحذف بنجاح', 'ok');
+    const r = await api(REC[type].del, S.token, rec.id);
+    S.d[REC[type].listKey] = r.list; S.d[REC[type].subKey] = r.subs; S.sel = null;
+    if (S.view === 'record') { S.rec.dirty = false; await navigate(type); } else render();
+    toast('تم الحذف بنجاح', 'ok');
   } catch (err) { toast(err.message, 'error'); }
 }
 
@@ -347,90 +363,304 @@ function peopleList() {
   return `<datalist id="peopleDl">${S.d.people.map(p => `<option value="${esc(p)}">`).join('')}</datalist>`;
 }
 
-function progressField(val) {
-  return fld('نسبة الإنجاز', `<div class="rangebox"><input type="range" id="fPr" min="0" max="100" step="5" value="${val}"><input type="number" id="fPrN" min="0" max="100" value="${val}"><span>%</span></div>`);
+/* ===================== صفحة السجل الكاملة (المهمة / المشروع) ===================== */
+const REC = {
+  tasks: {
+    one: 'مهمة', the: 'المهمة', newTitle: 'مهمة جديدة', list: 'المهام', listKey: 'tasks', subKey: 'subtasks',
+    ownerKey: 'assignee', ownerLbl: 'المكلف بالمهمة', remLbl: 'المتبقي (يوم)', save: 'saveTask', del: 'deleteTask',
+    sub: { title: 'المهام الفرعية', one: 'مهمة فرعية', nameLbl: 'المهمة الفرعية', ownerLbl: 'المكلف', extra: { t: 'ملاحظات', type: 'text' } }
+  },
+  projects: {
+    one: 'مشروع', the: 'المشروع', newTitle: 'مشروع جديد', list: 'المشروعات', listKey: 'projects', subKey: 'phases',
+    ownerKey: 'responsible', ownerLbl: 'الموظف المسئول', remLbl: 'الفترة المتبقية (يوم)', save: 'saveProject', del: 'deleteProject',
+    sub: { title: 'مراحل المشروع', one: 'مرحلة', nameLbl: 'اسم المرحلة', ownerLbl: 'المسئول', extra: { t: 'التكلفة التقديرية', type: 'number' } }
+  }
+};
+const kids = (type, id) => (S.d[REC[type].subKey] || []).filter(k => k.parentId === id).sort((a, b) => a.order - b.order);
+const round2 = n => Math.round(n * 100) / 100;
+const calcStatus = (s, e, p) => {
+  if (!s || !e) return '';
+  const t = today0();
+  return p >= 100 ? 'مكتملة' : t < pd(s) ? 'لم تبدأ' : t > pd(e) ? 'متأخرة' : 'قيد التنفيذ';
+};
+
+async function leaveOk() {
+  if (S.view !== 'record' || !S.rec || !S.rec.dirty) return true;
+  return confirmDlg('توجد تغييرات غير محفوظة. هل تريد المغادرة دون حفظ؟', 'تغييرات غير محفوظة');
 }
 
-function wireDates() {
-  const calc = () => {
-    const s = pd(v('fStart')), e = pd(v('fEnd'));
-    $('#fDur').value = s && e && e >= s ? dayDiff(s, e) + 1 : '';
-    $('#fRem').value = e ? (Number(v('fPrN')) >= 100 ? 0 : Math.max(0, dayDiff(today0(), e))) : '';
+async function openForm(type, rec) {
+  if (!(await leaveOk())) return;
+  const blank = type === 'tasks'
+    ? { name: '', start: iso(today0()), end: '', assignee: '', progress: 0, notes: '' }
+    : { name: '', category: '', cost: '', start: iso(today0()), end: '', responsible: '', progress: 0 };
+  S.rec = { type, data: rec ? Object.assign({}, rec) : blank, subs: rec ? kids(type, rec.id).map(k => Object.assign({}, k)) : [], dirty: false };
+  S.view = 'record';
+  $$('.sitemap a').forEach(a => a.classList.toggle('active', a.dataset.view === type));
+  render();
+  $('#content').scrollTop = 0;
+}
+
+function renderRecord() {
+  const R = S.rec, cfg = REC[R.type], d = R.data, ro = !canEdit(), isTask = R.type === 'tasks';
+  $('#tbModule').textContent = cfg.list;
+  setCmd([
+    { icon: 'back', label: 'رجوع', fn: () => navigate(R.type) },
+    '|',
+    { icon: 'save', label: 'حفظ', fn: () => saveRecord(false), hide: ro },
+    { icon: 'saveclose', label: 'حفظ وإغلاق', fn: () => saveRecord(true), hide: ro },
+    { icon: 'add', label: 'جديد', fn: () => openForm(R.type, null), hide: ro },
+    { icon: 'del', label: 'حذف', fn: () => deleteRec(R.type, d.id), hide: ro || !d.id },
+    '|',
+    { icon: 'refresh', label: 'تحديث', fn: reloadRecord, hide: !d.id }
+  ]);
+
+  const inp = (f, attrs) => `<input id="f_${f}" data-f="${f}" value="${esc(d[f] == null ? '' : d[f])}" ${attrs || ''}>`;
+  const cats = S.d.categories.map(c => `<option ${c === d.category ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  const fields = isTask ? [
+    fld('المهمة', inp('name', 'maxlength="250"'), 1),
+    fld('المكلف بالمهمة', inp('assignee', 'list="peopleDl"')),
+    fld('تاريخ البداية', inp('start', 'type="date"'), 1),
+    fld('تاريخ النهاية', inp('end', 'type="date"'), 1),
+    fld('الفترة بالأيام', '<input id="fDur" readonly>'),
+    fld('المتبقي (يوم)', '<input id="fRem" readonly>'),
+    progressField(),
+    `<div class="full">${fld('ملاحظات', `<textarea data-f="notes">${esc(d.notes)}</textarea>`)}</div>`
+  ] : [
+    fld('اسم المشروع', inp('name', 'maxlength="250"'), 1),
+    fld('تبويب المشروع', `<select data-f="category"><option value="">— اختر —</option>${cats}</select>`, 1),
+    fld('التكلفة التقديرية', inp('cost', 'type="number" min="0" step="0.01"')),
+    fld('الموظف المسئول', inp('responsible', 'list="peopleDl"')),
+    fld('تاريخ البدء', inp('start', 'type="date"'), 1),
+    fld('تاريخ الانتهاء', inp('end', 'type="date"'), 1),
+    fld('المدة الكلية (يوم)', '<input id="fDur" readonly>'),
+    fld('الفترة المتبقية (يوم)', '<input id="fRem" readonly>'),
+    progressField()
+  ];
+
+  $('#content').innerHTML = `
+  <div class="rec">
+    <div class="card rec-head">
+      <div class="rec-ic">${icon(R.type)}</div>
+      <div class="rec-id">
+        <div class="rec-title" id="recTitle"></div>
+        <div class="rec-sub">${cfg.one} · ${d.id ? esc(d.id) : 'سجل جديد'} <span class="dirty" id="dirtyFlag" hidden>— غير محفوظ</span></div>
+      </div>
+      <div class="rec-kpis">
+        <div><div class="k">نسبة الإنجاز</div><div class="v" id="kProg"></div></div>
+        <div><div class="k">الحالة</div><div class="v" id="kStatus"></div></div>
+        <div><div class="k">${cfg.remLbl}</div><div class="v" id="kRem"></div></div>
+        <div><div class="k">${cfg.ownerLbl}</div><div class="v" id="kOwner"></div></div>
+      </div>
+    </div>
+    <div class="ferr" id="recErr" hidden></div>
+    <section class="card rec-sec">
+      <h3>بيانات ${cfg.the}</h3>
+      <form class="form-grid" id="recForm" onsubmit="return false">${fields.join('')}${peopleList()}</form>
+    </section>
+    <section class="card rec-sec">
+      <div class="sec-head">
+        <h3>${cfg.sub.title} <span class="cnt" id="subCnt"></span></h3>
+        <div class="sec-tools">
+          <button class="cmd" id="subAdd" ${ro ? 'hidden' : ''}>${icon('add')}إضافة ${cfg.sub.one}</button>
+          <button class="cmd" id="subEven" ${ro ? 'hidden' : ''}>${icon('refresh')}توزيع الأوزان بالتساوي</button>
+        </div>
+      </div>
+      <div class="hint">لكل ${cfg.sub.one} وزن نسبي من 100%. نسبة إنجاز ${cfg.the} = مجموع (الوزن × نسبة إنجاز ${cfg.sub.one}) ÷ 100، ويجب أن يكون مجموع الأوزان 100%.</div>
+      <div id="subGrid"></div>
+    </section>
+    ${d.id ? `<div class="grid-foot">أنشئ بواسطة ${esc(d.createdBy)} — ${esc(d.createdAt)}</div>` : ''}
+  </div>`;
+
+  $$('#recForm [data-f]').forEach(el => {
+    el.oninput = el.onchange = () => { d[el.dataset.f] = el.value; markDirty(); recalc(); };
+  });
+  $('#fPr').oninput = () => { $('#fPrN').value = $('#fPr').value; d.progress = Number($('#fPr').value); markDirty(); recalc(); };
+  $('#fPrN').oninput = () => { $('#fPr').value = $('#fPrN').value; d.progress = Number($('#fPrN').value); markDirty(); recalc(); };
+  $('#subAdd').onclick = () => {
+    R.subs.push({ id: '', name: '', weight: '', owner: '', start: '', end: '', progress: 0, extra: '' });
+    markDirty(); drawSubs(); recalc();
+    const last = $$('#subGrid [data-k=name]').pop(); if (last) last.focus();
   };
-  ['fStart', 'fEnd'].forEach(id => $('#' + id).addEventListener('change', calc));
-  $('#fPr').oninput = () => { $('#fPrN').value = $('#fPr').value; calc(); };
-  $('#fPrN').oninput = () => { $('#fPr').value = $('#fPrN').value; calc(); };
-  calc();
+  $('#subEven').onclick = () => {
+    if (!R.subs.length) return;
+    const n = R.subs.length, base = Math.floor(10000 / n) / 100;
+    R.subs.forEach((k, i) => k.weight = i === n - 1 ? round2(100 - base * (n - 1)) : base);
+    markDirty(); drawSubs(); recalc();
+  };
+  if (ro) $$('#recForm input, #recForm select, #recForm textarea').forEach(el => el.disabled = true);
+  drawSubs(); recalc();
 }
 
-function checkForm(obj, nameLabel) {
-  if (!obj.name) throw new Error(nameLabel + ' مطلوب');
-  if (!obj.start || !obj.end) throw new Error('تاريخ البداية والنهاية مطلوبان');
-  if (pd(obj.end) < pd(obj.start)) throw new Error('تاريخ النهاية يجب أن يكون بعد تاريخ البداية');
-  if (obj.progress < 0 || obj.progress > 100) throw new Error('نسبة الإنجاز من 0 إلى 100');
+function progressField() {
+  const p = Number(S.rec.data.progress) || 0;
+  return `<div class="field"><label>نسبة الإنجاز</label><div>
+    <div class="rangebox"><input type="range" id="fPr" min="0" max="100" step="5" value="${p}"><input type="number" id="fPrN" min="0" max="100" value="${p}"><span>%</span></div>
+    <div class="hint0" id="prHint"></div></div></div>`;
 }
 
-function openForm(type, rec) {
-  if (type === 'tasks') return openTaskForm(rec);
-  if (type === 'projects') return openProjectForm(rec);
+function drawSubs() {
+  const R = S.rec, sc = REC[R.type].sub, ro = !canEdit(), num = sc.extra.type === 'number';
+  if (!R.subs.length) {
+    $('#subGrid').innerHTML = `<div class="empty">لا توجد ${sc.title} بعد. يمكنك إدخال نسبة الإنجاز يدويًا، أو إضافة ${sc.one} لتُحسب النسبة تلقائيًا.</div>`;
+    return;
+  }
+  $('#subGrid').innerHTML = `<div class="sub-wrap"><table class="grid sub">
+    <thead><tr><th class="num">#</th><th>${sc.nameLbl}</th><th class="num">الوزن النسبي</th><th>${sc.ownerLbl}</th><th>البداية</th><th>النهاية</th>
+      <th class="num">نسبة الإنجاز</th><th class="num">مكتملة</th><th>${sc.extra.t}</th><th class="num">المساهمة في الإنجاز</th><th class="num">الحالة</th><th></th></tr></thead>
+    <tbody>${R.subs.map((k, i) => `<tr data-i="${i}">
+      <td class="num">${i + 1}</td>
+      <td><input data-k="name" class="nm" value="${esc(k.name)}" placeholder="${sc.nameLbl}"></td>
+      <td><div class="inbox"><input type="number" data-k="weight" min="0" max="100" step="0.5" value="${k.weight}"><span>%</span></div></td>
+      <td><input data-k="owner" list="peopleDl" value="${esc(k.owner)}"></td>
+      <td><input type="date" data-k="start" value="${k.start || ''}"></td>
+      <td><input type="date" data-k="end" value="${k.end || ''}"></td>
+      <td><div class="inbox"><input type="number" data-k="progress" min="0" max="100" step="5" value="${k.progress}"><span>%</span></div></td>
+      <td class="num"><input type="checkbox" data-k="done" ${Number(k.progress) >= 100 ? 'checked' : ''} title="تحديد كمكتملة"></td>
+      <td><input data-k="extra" ${num ? 'type="number" min="0" step="0.01"' : ''} value="${esc(k.extra == null ? '' : k.extra)}"></td>
+      <td class="num contrib"></td>
+      <td class="num st"></td>
+      <td class="act">${ro ? '' : `<button type="button" class="ib" data-mv="-1" title="لأعلى">▲</button><button type="button" class="ib" data-mv="1" title="لأسفل">▼</button><button type="button" class="ib del" data-rm title="حذف">✕</button>`}</td>
+    </tr>`).join('')}</tbody>
+    <tfoot><tr><td></td><td>الإجمالي</td><td class="num" id="wTot"></td><td colspan="5"></td><td id="xTot"></td><td class="num" id="cTot"></td><td colspan="2"></td></tr></tfoot>
+  </table></div>`;
+
+  $$('#subGrid tbody tr').forEach(tr => {
+    const i = Number(tr.dataset.i), k = R.subs[i];
+    tr.querySelectorAll('[data-k]').forEach(el => {
+      el.oninput = el.onchange = () => {
+        const f = el.dataset.k;
+        if (f === 'done') { k.progress = el.checked ? 100 : 0; tr.querySelector('[data-k=progress]').value = k.progress; }
+        else if (f === 'weight' || f === 'progress') { k[f] = el.value === '' ? '' : Number(el.value); if (f === 'progress') tr.querySelector('[data-k=done]').checked = k.progress >= 100; }
+        else k[f] = el.value;
+        markDirty(); recalc();
+      };
+    });
+    const rm = tr.querySelector('[data-rm]');
+    if (rm) rm.onclick = () => { R.subs.splice(i, 1); markDirty(); drawSubs(); recalc(); };
+    tr.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => {
+      const j = i + Number(b.dataset.mv);
+      if (j < 0 || j >= R.subs.length) return;
+      [R.subs[i], R.subs[j]] = [R.subs[j], R.subs[i]];
+      markDirty(); drawSubs(); recalc();
+    });
+  });
+  if (ro) $$('#subGrid input').forEach(el => el.disabled = true);
 }
 
-function openTaskForm(t) {
-  t = t || { name: '', start: iso(today0()), end: '', assignee: '', progress: 0, notes: '' };
-  const html = `
-    <div class="sec-title">بيانات المهمة</div>
-    ${fld('المهمة', `<input id="fName" value="${esc(t.name)}" maxlength="250">`, 1)}
-    ${fld('تاريخ البداية', `<input type="date" id="fStart" value="${t.start}">`, 1)}
-    ${fld('تاريخ النهاية', `<input type="date" id="fEnd" value="${t.end}">`, 1)}
-    ${fld('الفترة بالأيام', `<input id="fDur" readonly>`)}
-    ${fld('المكلف بالمهمة', `<input id="fWho" list="peopleDl" value="${esc(t.assignee)}">${peopleList()}`)}
-    <div class="sec-title">المتابعة</div>
-    ${progressField(t.progress)}
-    ${fld('المتبقي (يوم)', `<input id="fRem" readonly>`)}
-    ${fld('ملاحظات', `<textarea id="fNotes">${esc(t.notes)}</textarea>`)}
-    ${t.id ? `<div class="grid-foot">أنشئت بواسطة ${esc(t.createdBy)} — ${esc(t.createdAt)}</div>` : ''}`;
-  openPanel(t.id ? 'مهمة: ' + t.id : 'إنشاء سريع', t.id ? t.name : 'مهمة جديدة', html, async () => {
-    const obj = { id: t.id, name: v('fName'), start: v('fStart'), end: v('fEnd'), assignee: v('fWho'), progress: Number(v('fPrN')), notes: v('fNotes') };
-    checkForm(obj, 'اسم المهمة');
-    S.d.tasks = await api('saveTask', S.token, obj);
-    closePanel(); render(); toast('تم حفظ المهمة', 'ok');
-  }, !canEdit());
-  wireDates();
+function recalc() {
+  const R = S.rec, d = R.data, cfg = REC[R.type];
+  let prog = Number(d.progress) || 0;
+  if (R.subs.length) {
+    const tw = R.subs.reduce((a, k) => a + (Number(k.weight) || 0), 0);
+    prog = Math.round(R.subs.reduce((a, k) => a + (Number(k.weight) || 0) * (Number(k.progress) || 0), 0) / 100);
+    d.progress = prog;
+    const ok = Math.abs(tw - 100) < 0.01;
+    $('#wTot').innerHTML = `<span class="wbadge ${ok ? 'ok' : 'bad'}" title="${ok ? '' : 'يجب أن يساوي المجموع 100%'}">${round2(tw)}%</span>`;
+    $$('#subGrid tbody tr').forEach(tr => {
+      const k = R.subs[Number(tr.dataset.i)];
+      tr.querySelector('.contrib').textContent = round2((Number(k.weight) || 0) * (Number(k.progress) || 0) / 100) + '%';
+      tr.querySelector('.st').innerHTML = chip(k.start && k.end ? calcStatus(k.start, k.end, Number(k.progress)) : Number(k.progress) >= 100 ? 'مكتملة' : Number(k.progress) > 0 ? 'قيد التنفيذ' : 'لم تبدأ');
+    });
+    $('#cTot').innerHTML = `<b>${prog}%</b>`;
+    if (cfg.sub.extra.type === 'number') {
+      const sum = R.subs.reduce((a, k) => a + (Number(k.extra) || 0), 0), cost = Number(d.cost) || 0;
+      $('#xTot').innerHTML = money(sum) + (cost && Math.abs(sum - cost) > 0.01 ? ` <span class="warn-txt" title="تكلفة المشروع ${money(cost)}">≠ تكلفة المشروع</span>` : '');
+    }
+    $('#subCnt').textContent = `(${R.subs.filter(k => Number(k.progress) >= 100).length} من ${R.subs.length} مكتملة)`;
+    $('#prHint').textContent = `تُحسب تلقائيًا من ${cfg.sub.title}`;
+  } else {
+    $('#subCnt').textContent = '';
+    $('#prHint').textContent = '';
+  }
+  const lock = R.subs.length > 0 || !canEdit();
+  $('#fPr').disabled = $('#fPrN').disabled = lock;
+  $('#fPr').value = $('#fPrN').value = prog;
+
+  const s = pd(d.start), e = pd(d.end);
+  const rem = e ? (prog >= 100 ? 0 : Math.max(0, dayDiff(today0(), e))) : '';
+  $('#fDur').value = s && e && e >= s ? dayDiff(s, e) + 1 : '';
+  $('#fRem').value = rem;
+  $('#recTitle').textContent = d.name || cfg.newTitle;
+  $('#kProg').innerHTML = progCell(prog);
+  $('#kStatus').innerHTML = chip(calcStatus(d.start, d.end, prog)) || '—';
+  $('#kRem').textContent = rem === '' ? '—' : rem;
+  $('#kOwner').textContent = d[cfg.ownerKey] || '—';
 }
 
-function openProjectForm(p) {
-  p = p || { name: '', category: '', cost: '', start: iso(today0()), end: '', responsible: '', progress: 0 };
-  const cats = S.d.categories.map(c => `<option ${c === p.category ? 'selected' : ''}>${esc(c)}</option>`).join('');
-  const html = `
-    <div class="sec-title">بيانات المشروع</div>
-    ${fld('اسم المشروع', `<input id="fName" value="${esc(p.name)}" maxlength="250">`, 1)}
-    ${fld('تبويب المشروع', `<select id="fCat"><option value="">— اختر —</option>${cats}</select>`, 1)}
-    ${fld('التكلفة التقديرية', `<input type="number" id="fCost" min="0" step="0.01" value="${p.cost}">`)}
-    ${fld('الموظف المسئول', `<input id="fWho" list="peopleDl" value="${esc(p.responsible)}">${peopleList()}`)}
-    <div class="sec-title">الجدول الزمني</div>
-    ${fld('تاريخ البدء', `<input type="date" id="fStart" value="${p.start}">`, 1)}
-    ${fld('تاريخ الانتهاء', `<input type="date" id="fEnd" value="${p.end}">`, 1)}
-    ${fld('المدة الكلية (يوم)', `<input id="fDur" readonly>`)}
-    ${fld('الفترة المتبقية (يوم)', `<input id="fRem" readonly>`)}
-    ${progressField(p.progress)}
-    ${p.id ? `<div class="grid-foot">أنشئ بواسطة ${esc(p.createdBy)} — ${esc(p.createdAt)}</div>` : ''}`;
-  openPanel(p.id ? 'مشروع: ' + p.id : 'إنشاء سريع', p.id ? p.name : 'مشروع جديد', html, async () => {
-    const obj = { id: p.id, name: v('fName'), category: v('fCat'), cost: Number(v('fCost') || 0), start: v('fStart'), end: v('fEnd'), responsible: v('fWho'), progress: Number(v('fPrN')) };
-    checkForm(obj, 'اسم المشروع');
-    if (!obj.category) throw new Error('تبويب المشروع مطلوب');
-    if (obj.cost < 0) throw new Error('التكلفة لا يمكن أن تكون سالبة');
-    S.d.projects = await api('saveProject', S.token, obj);
-    closePanel(); render(); toast('تم حفظ المشروع', 'ok');
-  }, !canEdit());
-  wireDates();
+function markDirty() { S.rec.dirty = true; const f = $('#dirtyFlag'); if (f) f.hidden = false; }
+
+function validateRecord() {
+  const R = S.rec, d = R.data, cfg = REC[R.type], sc = cfg.sub;
+  if (!String(d.name || '').trim()) throw new Error((R.type === 'tasks' ? 'اسم المهمة' : 'اسم المشروع') + ' مطلوب');
+  if (R.type === 'projects' && !d.category) throw new Error('تبويب المشروع مطلوب');
+  if (R.type === 'projects' && Number(d.cost) < 0) throw new Error('التكلفة التقديرية لا يمكن أن تكون سالبة');
+  if (!d.start || !d.end) throw new Error('تاريخ البداية والنهاية مطلوبان');
+  if (pd(d.end) < pd(d.start)) throw new Error('تاريخ النهاية يجب أن يكون بعد تاريخ البداية');
+  let sum = 0;
+  R.subs.forEach((k, i) => {
+    const nm = String(k.name || '').trim();
+    if (!nm) throw new Error(`${sc.one} رقم ${i + 1}: الاسم مطلوب`);
+    const w = Number(k.weight);
+    if (!(w > 0) || w > 100) throw new Error(`${sc.one} "${nm}": الوزن النسبي يجب أن يكون أكبر من 0 وحتى 100`);
+    sum += w;
+    const p = Number(k.progress);
+    if (isNaN(p) || p < 0 || p > 100) throw new Error(`${sc.one} "${nm}": نسبة الإنجاز من 0 إلى 100`);
+    if (k.start && k.end && pd(k.end) < pd(k.start)) throw new Error(`${sc.one} "${nm}": تاريخ النهاية قبل تاريخ البداية`);
+    if ((k.start && pd(k.start) < pd(d.start)) || (k.end && pd(k.end) > pd(d.end))) throw new Error(`${sc.one} "${nm}": التواريخ يجب أن تقع داخل فترة ${cfg.the}`);
+  });
+  if (R.subs.length && Math.abs(sum - 100) > 0.01) throw new Error(`مجموع أوزان ${sc.title} يجب أن يساوي 100% (المجموع الحالي ${round2(sum)}%)`);
+}
+
+async function saveRecord(close) {
+  const R = S.rec, cfg = REC[R.type], d = R.data;
+  $('#recErr').hidden = true;
+  try {
+    validateRecord();
+    const t = s => String(s == null ? '' : s).trim();
+    const obj = R.type === 'tasks'
+      ? { id: d.id, name: t(d.name), start: d.start, end: d.end, assignee: t(d.assignee), progress: Number(d.progress) || 0, notes: t(d.notes) }
+      : { id: d.id, name: t(d.name), category: d.category, cost: Number(d.cost) || 0, start: d.start, end: d.end, responsible: t(d.responsible), progress: Number(d.progress) || 0 };
+    const subs = R.subs.map(k => ({ id: k.id || '', name: t(k.name), weight: Number(k.weight), owner: t(k.owner), start: k.start || '', end: k.end || '', progress: Number(k.progress) || 0, extra: k.extra == null ? '' : k.extra }));
+    const r = await api(cfg.save, S.token, obj, subs);
+    S.d[cfg.listKey] = r.list; S.d[cfg.subKey] = r.subs; R.dirty = false;
+    toast(`تم حفظ ${cfg.the}`, 'ok');
+    if (close) return navigate(R.type);
+    S.rec = null; S.view = R.type;
+    openForm(R.type, S.d[cfg.listKey].find(x => x.id === r.id));
+  } catch (err) {
+    $('#recErr').textContent = err.message; $('#recErr').hidden = false;
+    $('#content').scrollTop = 0;
+  }
+}
+
+async function reloadRecord() {
+  const R = S.rec;
+  if (R.dirty && !(await confirmDlg('سيتم تجاهل التغييرات غير المحفوظة. هل تريد المتابعة؟', 'تحديث السجل'))) return;
+  S.d = await api('getBootstrap', S.token);
+  const rec = S.d[REC[R.type].listKey].find(x => x.id === R.data.id);
+  R.dirty = false;
+  if (!rec) return navigate(R.type);
+  openForm(R.type, rec);
 }
 
 /* ===================== تقرير الإنجاز (جانت) ===================== */
 function rptItems() {
   const R = S.rpt, out = [];
-  const add = (type, r, owner) => { if (r.start && r.end) out.push({ type, id: r.id, name: r.name, owner, start: r.start, end: r.end, s: pd(r.start), e: pd(r.end), dur: r.duration, progress: r.progress, status: r.status }); };
-  if (R.scope !== 'tasks') S.d.projects.filter(p => !R.cat || p.category === R.cat).forEach(p => add('مشروع', p, p.responsible));
-  if (R.scope !== 'projects') S.d.tasks.forEach(t => add('مهمة', t, t.assignee));
+  const add = (type, group, r, owner, child, parentId) => {
+    if (!r.start || !r.end) return;
+    const s = pd(r.start), e = pd(r.end);
+    out.push({ type, group, child: !!child, id: child ? parentId : r.id, name: r.name, weight: r.weight, owner, start: r.start, end: r.end, s, e,
+      dur: r.duration || dayDiff(s, e) + 1, progress: r.progress, status: r.status });
+  };
+  if (R.scope !== 'tasks') S.d.projects.filter(p => !R.cat || p.category === R.cat).forEach(p => {
+    add('مشروع', 'projects', p, p.responsible);
+    if (R.subs) kids('projects', p.id).forEach(k => add('مرحلة', 'projects', k, k.owner, true, p.id));
+  });
+  if (R.scope !== 'projects') S.d.tasks.forEach(t => {
+    add('مهمة', 'tasks', t, t.assignee);
+    if (R.subs) kids('tasks', t.id).forEach(k => add('مهمة فرعية', 'tasks', k, k.owner, true, t.id));
+  });
   return out;
 }
 
@@ -483,6 +713,7 @@ function renderReport() {
       <label>تبويب المشروع<select id="rCat"><option value="">الكل</option>${S.d.categories.map(c => opt(c, R.cat, esc(c))).join('')}</select></label>
       <label>من<input type="date" id="rFrom" value="${R.from || minD}"></label>
       <label>إلى<input type="date" id="rTo" value="${R.to || maxD}"></label>
+      <label class="chk-lbl"><span><input type="checkbox" id="rSubs" ${R.subs ? 'checked' : ''}> إظهار المراحل والمهام الفرعية</span></label>
       <button class="btn" id="rReset">إعادة ضبط الفترة</button>
     </div>
     <div class="legend">
@@ -504,6 +735,7 @@ function renderReport() {
     if (id === 'rScope' || id === 'rCat') { R.from = R.to = ''; R.scope = v('rScope'); R.cat = v('rCat'); return renderReport(); }
     rerender();
   });
+  $('#rSubs').onchange = () => { R.subs = $('#rSubs').checked; drawGantt(); };
   $('#rReset').onclick = () => { R.from = R.to = ''; renderReport(); };
   rerender();
 }
@@ -535,24 +767,26 @@ function drawGantt() {
       if (st) counts[st]++;
       return `<td class="c ${st} ${i === nowIdx ? 'now' : ''}" ${st ? `title="${esc(it.name)} — ${STATE_LABEL[st]}"` : ''}></td>`;
     }).join('');
-    return `<tr>
-      <td class="fx sticky" title="${esc(it.name)}"><span class="lnk" data-open="${it.type === 'مشروع' ? 'projects' : 'tasks'}" data-id="${esc(it.id)}">${esc(it.name)}</span> <span class="type">· ${it.type}</span></td>
+    return `<tr class="${it.child ? 'child' : ''}">
+      <td class="fx sticky" title="${esc(it.name)}">${it.child ? '↳ ' : ''}<span class="lnk" data-open="${it.group}" data-id="${esc(it.id)}">${esc(it.name)}</span> <span class="type">· ${it.type}${it.child ? ' · ' + it.weight + '%' : ''}</span></td>
       <td class="fx">${esc(it.owner)}</td><td class="fx">${fd(it.start)}</td><td class="fx">${fd(it.end)}</td>
       <td class="fx">${esc(it.dur)}</td><td class="fx">${progCell(it.progress)}</td>${cells}</tr>`;
   };
   const span = periods.length + 6;
   if (R.scope === 'all') {
-    const pr = items.filter(i => i.type === 'مشروع'), ts = items.filter(i => i.type === 'مهمة');
-    if (pr.length) html += `<tr class="sec"><td colspan="${span}">المشروعات (${pr.length})</td></tr>` + pr.map(row).join('');
-    if (ts.length) html += `<tr class="sec"><td colspan="${span}">المهام (${ts.length})</td></tr>` + ts.map(row).join('');
+    const pr = items.filter(i => i.group === 'projects'), ts = items.filter(i => i.group === 'tasks');
+    if (pr.length) html += `<tr class="sec"><td colspan="${span}">المشروعات (${pr.filter(i => !i.child).length})</td></tr>` + pr.map(row).join('');
+    if (ts.length) html += `<tr class="sec"><td colspan="${span}">المهام (${ts.filter(i => !i.child).length})</td></tr>` + ts.map(row).join('');
   } else html += items.map(row).join('');
   html += '</tbody></table>';
   wrap.innerHTML = html;
 
-  const late = items.filter(i => i.status === 'متأخرة').length;
-  const avg = Math.round(items.reduce((s, i) => s + i.progress, 0) / items.length);
+  const parents = items.filter(i => !i.child);
+  const late = parents.filter(i => i.status === 'متأخرة').length;
+  const avg = parents.length ? Math.round(parents.reduce((s, i) => s + i.progress, 0) / parents.length) : 0;
   $('#rptSum').innerHTML = `
-    <span>عدد البنود: <b>${items.length}</b></span>
+    <span>عدد البنود الرئيسية: <b>${parents.length}</b></span>
+    <span>البنود الفرعية: <b>${items.length - parents.length}</b></span>
     <span>عدد الفترات: <b>${periods.length}</b></span>
     <span>متوسط الإنجاز: <b>${avg}%</b></span>
     <span>بنود متأخرة: <b style="color:var(--err)">${late}</b></span>
@@ -562,7 +796,7 @@ function drawGantt() {
 async function exportGanttToSheet() {
   const R = S.rpt;
   try {
-    const url = await api('exportGantt', S.token, R.mode, R.from, R.to, R.scope);
+    const url = await api('exportGantt', S.token, R.mode, R.from, R.to, R.scope, R.subs);
     toast('تم إنشاء التقرير في شيت "تقرير_الإنجاز"', 'ok');
     window.open(url, '_blank');
   } catch (err) { toast(err.message, 'error'); }
@@ -657,6 +891,7 @@ function openChangePass() {
     b.dataset.act === 'logout' ? doLogout() : openChangePass();
   };
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closePanel(); });
+  window.addEventListener('beforeunload', e => { if (S.view === 'record' && S.rec && S.rec.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
   if (S.token) loadApp().catch(() => endSession());
   else showLogin();

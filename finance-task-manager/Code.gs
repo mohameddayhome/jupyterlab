@@ -18,13 +18,17 @@ const SH = {
   PROJECTS: 'المشروعات',
   LISTS: 'القوائم',
   LOG: 'سجل_النشاط',
-  REPORT: 'تقرير_الإنجاز'
+  REPORT: 'تقرير_الإنجاز',
+  SUBTASKS: 'المهام_الفرعية',
+  PHASES: 'مراحل_المشروعات'
 };
 
 const SCHEMA = {
   USERS: ['اسم المستخدم', 'كلمة المرور (مشفرة)', 'الملح', 'الاسم الكامل', 'البريد الإلكتروني', 'الدور', 'نشط', 'آخر دخول'],
   TASKS: ['المعرف', 'المهمة', 'تاريخ البداية', 'تاريخ النهاية', 'الفترة بالأيام', 'المكلف بالمهمة', 'المتبقي (يوم)', 'نسبة الإنجاز', 'الحالة', 'ملاحظات', 'أنشئ بواسطة', 'تاريخ الإنشاء'],
   PROJECTS: ['المعرف', 'اسم المشروع', 'تبويب المشروع', 'التكلفة التقديرية', 'تاريخ البدء', 'تاريخ الانتهاء', 'المدة الكلية (يوم)', 'الفترة المتبقية (يوم)', 'الموظف المسئول', 'نسبة الإنجاز', 'الحالة', 'أنشئ بواسطة', 'تاريخ الإنشاء'],
+  SUBTASKS: ['المعرف', 'معرف المهمة', 'المهمة الفرعية', 'الوزن النسبي', 'تاريخ البداية', 'تاريخ النهاية', 'المكلف', 'نسبة الإنجاز', 'الحالة', 'الترتيب', 'ملاحظات'],
+  PHASES: ['المعرف', 'معرف المشروع', 'اسم المرحلة', 'الوزن النسبي', 'تاريخ البدء', 'تاريخ الانتهاء', 'المسئول', 'نسبة الإنجاز', 'الحالة', 'الترتيب', 'التكلفة التقديرية'],
   LISTS: ['تبويب المشروعات', 'الأدوار', 'الحالات'],
   LOG: ['التاريخ', 'اسم المستخدم', 'الحدث', 'التفاصيل']
 };
@@ -36,6 +40,12 @@ const C = {
 };
 
 const ROLES = ['admin', 'editor', 'viewer'];
+
+// العناصر الفرعية: المهام الفرعية للمهمة، والمراحل للمشروع
+const CHILD = {
+  tasks: { sheet: SH.SUBTASKS, schema: 'SUBTASKS', prefix: 'SUB', extra: 'notes', one: 'المهمة الفرعية', many: 'المهام الفرعية', parent: 'المهمة' },
+  projects: { sheet: SH.PHASES, schema: 'PHASES', prefix: 'PH', extra: 'cost', one: 'المرحلة', many: 'المراحل', parent: 'المشروع' }
+};
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
 /* ===================== تطبيق الويب ===================== */
@@ -80,6 +90,8 @@ function setupApp() {
   const tasks = ensureSheet_(ss, SH.TASKS, SCHEMA.TASKS);
   const projects = ensureSheet_(ss, SH.PROJECTS, SCHEMA.PROJECTS);
   const lists = ensureSheet_(ss, SH.LISTS, SCHEMA.LISTS);
+  const subtasks = ensureSheet_(ss, SH.SUBTASKS, SCHEMA.SUBTASKS);
+  const phases = ensureSheet_(ss, SH.PHASES, SCHEMA.PHASES);
   const log = ensureSheet_(ss, SH.LOG, SCHEMA.LOG);
   if (!ss.getSheetByName(SH.REPORT)) ss.insertSheet(SH.REPORT).setRightToLeft(true);
 
@@ -87,6 +99,8 @@ function setupApp() {
   formatUsers_(users);
   formatTasks_(tasks, users);
   formatProjects_(projects, users, lists);
+  formatChildren_(subtasks, users, false);
+  formatChildren_(phases, users, true);
   formatSheet_(lists, [200, 140, 140]);
   formatSheet_(log, [160, 140, 160, 360]);
   log.getRange('A2:A').setNumberFormat('yyyy-mm-dd hh:mm:ss');
@@ -180,6 +194,25 @@ function formatProjects_(sh, users, lists) {
   sh.setConditionalFormatRules(statusRules_(sh, 'K2:K', 'J2:J'));
 }
 
+function formatChildren_(sh, users, isPhase) {
+  formatSheet_(sh, [100, 100, 280, 95, 110, 110, 170, 95, 110, 70, isPhase ? 140 : 250]);
+  const dv = () => SpreadsheetApp.newDataValidation();
+  sh.getRange('D2:D').setDataValidation(dv().requireNumberBetween(0, 1).setAllowInvalid(false).setHelpText('الوزن من 0% إلى 100%').build());
+  sh.getRange('E2:F').setDataValidation(dv().requireDate().setAllowInvalid(false).build());
+  sh.getRange('G2:G').setDataValidation(dv().requireValueInRange(users.getRange('D2:D'), true).setAllowInvalid(true).build());
+  sh.getRange('H2:H').setDataValidation(dv().requireNumberBetween(0, 1).setAllowInvalid(false).build());
+  sh.getRange('D2:D').setNumberFormat('0%');
+  sh.getRange('H2:H').setNumberFormat('0%');
+  sh.getRange('E2:F').setNumberFormat('yyyy-mm-dd');
+  sh.getRange('J2:J').setNumberFormat('0');
+  if (isPhase) sh.getRange('K2:K').setNumberFormat('#,##0.00');
+  sh.getRange('A2:B').setFontColor('#605E5C');
+  sh.getRange('C2:C').setFontColor('#0078D4').setFontWeight('bold');
+  sh.getRange('D2:J').setHorizontalAlignment('center');
+  sh.setConditionalFormatRules(statusRules_(sh, 'I2:I', 'H2:H'));
+  protectWarning_(sh, 'يُفضّل التعديل من التطبيق حتى تُحسب نسبة الإنجاز تلقائيًا');
+}
+
 function statusRules_(sh, statusA1, progressA1) {
   const r = sh.getRange(statusA1);
   const rule = (txt, bg, fg) => SpreadsheetApp.newConditionalFormatRule()
@@ -214,6 +247,19 @@ function seedSampleData() {
   const t = today_();
   const d = n => fmtDate_(new Date(t.getFullYear(), t.getMonth(), t.getDate() + n));
   const me = 'مدير النظام';
+  saveTaskFull_({ name: 'إعداد تقرير فائض شهر 12', start: d(-10), end: d(10), assignee: me, progress: 0, notes: '' }, [
+    { name: 'قيد الرواتب', weight: 30, owner: me, start: d(-10), end: d(-5), progress: 100 },
+    { name: 'قيد الإيراد', weight: 20, owner: me, start: d(-6), end: d(0), progress: 100 },
+    { name: 'قيد المصروفات', weight: 30, owner: me, start: d(-2), end: d(6), progress: 40 },
+    { name: 'مراجعة التقرير واعتماده', weight: 20, owner: me, start: d(6), end: d(10), progress: 0 }
+  ], me);
+  saveProjectFull_({ name: 'بناء مدرسة', category: 'أخرى', cost: 5000000, start: d(-60), end: d(240), responsible: me, progress: 0 }, [
+    { name: 'مرحلة الحفر', weight: 30, owner: me, start: d(-60), end: d(-20), progress: 100, extra: 900000 },
+    { name: 'مرحلة الردم', weight: 10, owner: me, start: d(-20), end: d(10), progress: 60, extra: 300000 },
+    { name: 'مرحلة الإنشاءات الخرسانية', weight: 40, owner: me, start: d(10), end: d(160), progress: 0, extra: 2600000 },
+    { name: 'مرحلة التشطيبات', weight: 20, owner: me, start: d(160), end: d(240), progress: 0, extra: 1200000 }
+  ], me);
+
   [
     ['إعداد الموازنة التقديرية للعام القادم', -40, 20, 'مدير النظام', 60],
     ['مطابقة كشوف الحسابات البنكية', -10, 5, 'مدير النظام', 80],
@@ -317,6 +363,8 @@ function getBootstrap(token) {
     user: user,
     tasks: readTasks_(),
     projects: readProjects_(),
+    subtasks: readChildren_('tasks'),
+    phases: readChildren_('projects'),
     people: readUsers_().filter(u => u.active).map(u => u.fullName),
     categories: readCategories_(),
     sheetUrl: getSS_().getUrl(),
@@ -325,11 +373,20 @@ function getBootstrap(token) {
 }
 
 /* ===================== المهام ===================== */
-function saveTask(token, t) {
+function saveTask(token, t, subs) {
   const u = requireRole_(token, ['admin', 'editor']);
-  withLock_(() => upsertTask_(t, u.fullName));
-  log_(u.username, t.id ? 'تعديل مهمة' : 'إضافة مهمة', t.name);
-  return readTasks_();
+  const isNew = !t.id;
+  const id = withLock_(() => saveTaskFull_(t, subs || [], u.fullName));
+  log_(u.username, isNew ? 'إضافة مهمة' : 'تعديل مهمة', t.name + ' (' + (subs || []).length + ' مهام فرعية)');
+  return { id: id, list: readTasks_(), subs: readChildren_('tasks') };
+}
+
+function saveTaskFull_(t, subs, by) {
+  checkDates_(t.start, t.end);
+  if (subs.length) t.progress = validateChildren_('tasks', t, subs);
+  const id = upsertTask_(t, by);
+  replaceChildren_('tasks', id, subs);
+  return id;
 }
 
 function deleteTask(token, id) {
@@ -337,9 +394,10 @@ function deleteTask(token, id) {
   withLock_(() => {
     const sh = sheet_(SH.TASKS);
     sh.deleteRow(findRow_(sh, id, true));
+    replaceChildren_('tasks', id, []);
   });
   log_(u.username, 'حذف مهمة', id);
-  return readTasks_();
+  return { list: readTasks_(), subs: readChildren_('tasks') };
 }
 
 function upsertTask_(t, byName) {
@@ -386,11 +444,20 @@ function readTasks_() {
 }
 
 /* ===================== المشروعات ===================== */
-function saveProject(token, p) {
+function saveProject(token, p, phases) {
   const u = requireRole_(token, ['admin', 'editor']);
-  withLock_(() => upsertProject_(p, u.fullName));
-  log_(u.username, p.id ? 'تعديل مشروع' : 'إضافة مشروع', p.name);
-  return readProjects_();
+  const isNew = !p.id;
+  const id = withLock_(() => saveProjectFull_(p, phases || [], u.fullName));
+  log_(u.username, isNew ? 'إضافة مشروع' : 'تعديل مشروع', p.name + ' (' + (phases || []).length + ' مراحل)');
+  return { id: id, list: readProjects_(), subs: readChildren_('projects') };
+}
+
+function saveProjectFull_(p, phases, by) {
+  checkDates_(p.start, p.end);
+  if (phases.length) p.progress = validateChildren_('projects', p, phases);
+  const id = upsertProject_(p, by);
+  replaceChildren_('projects', id, phases);
+  return id;
 }
 
 function deleteProject(token, id) {
@@ -398,9 +465,10 @@ function deleteProject(token, id) {
   withLock_(() => {
     const sh = sheet_(SH.PROJECTS);
     sh.deleteRow(findRow_(sh, id, true));
+    replaceChildren_('projects', id, []);
   });
   log_(u.username, 'حذف مشروع', id);
-  return readProjects_();
+  return { list: readProjects_(), subs: readChildren_('projects') };
 }
 
 function upsertProject_(p, byName) {
@@ -455,6 +523,74 @@ function readCategories_() {
   return sh.getRange(2, 1, last - 1, 1).getValues().map(r => r[0]).filter(String);
 }
 
+/* ===================== المهام الفرعية ومراحل المشروعات ===================== */
+
+/** التحقق من العناصر الفرعية وحساب نسبة إنجاز الأب = مجموع (الوزن × الإنجاز) ÷ 100 */
+function validateChildren_(type, parent, kids) {
+  const cfg = CHILD[type];
+  const ps = parseDate_(parent.start), pe = parseDate_(parent.end);
+  let sum = 0;
+  kids.forEach((k, i) => {
+    const nm = String(k.name || '').trim();
+    if (!nm) throw new Error(cfg.one + ' رقم ' + (i + 1) + ': الاسم مطلوب');
+    const w = Number(k.weight);
+    if (!(w > 0) || w > 100) throw new Error(cfg.one + ' "' + nm + '": الوزن النسبي يجب أن يكون أكبر من 0 وحتى 100');
+    sum += w;
+    const p = Number(k.progress);
+    if (isNaN(p) || p < 0 || p > 100) throw new Error(cfg.one + ' "' + nm + '": نسبة الإنجاز من 0 إلى 100');
+    const ks = k.start ? parseDate_(k.start) : null, ke = k.end ? parseDate_(k.end) : null;
+    if (ks && ke && ke < ks) throw new Error(cfg.one + ' "' + nm + '": تاريخ النهاية قبل تاريخ البداية');
+    if ((ks && ks < ps) || (ke && ke > pe)) throw new Error(cfg.one + ' "' + nm + '": التواريخ يجب أن تقع داخل فترة ' + cfg.parent);
+  });
+  if (Math.abs(sum - 100) > 0.01) throw new Error('مجموع أوزان ' + cfg.many + ' يجب أن يساوي 100% (المجموع الحالي ' + round2_(sum) + '%)');
+  return Math.round(kids.reduce((s, k) => s + Number(k.weight) * Number(k.progress), 0) / 100);
+}
+
+/** استبدال العناصر الفرعية لأب معين، مع الحفاظ على معرفاتها */
+function replaceChildren_(type, parentId, kids) {
+  const cfg = CHILD[type];
+  const sh = sheet_(cfg.sheet);
+  const n = SCHEMA[cfg.schema].length;
+  const last = lastDataRow_(sh);
+  const all = last >= 2 ? sh.getRange(2, 1, last - 1, n).getValues().filter(r => r[0]) : [];
+  let max = 0;
+  all.forEach(r => { const m = Number(String(r[0]).replace(cfg.prefix + '-', '')); if (m > max) max = m; });
+  const mine = new Set(all.filter(r => String(r[1]) === String(parentId)).map(r => String(r[0])));
+  const rows = all.filter(r => String(r[1]) !== String(parentId));
+
+  (kids || []).forEach((k, i) => {
+    const id = k.id && mine.has(String(k.id)) ? k.id : cfg.prefix + '-' + ('00000' + (++max)).slice(-5);
+    rows.push([id, parentId, safe_(k.name), Number(k.weight) / 100, parseDate_(k.start), parseDate_(k.end),
+      safe_(k.owner), clampPct_(k.progress) / 100, '', i + 1, cfg.extra === 'cost' ? Number(k.extra || 0) : safe_(k.extra)]);
+  });
+  rows.sort((a, b) => String(a[1]).localeCompare(String(b[1])) || Number(a[9]) - Number(b[9]));
+  rows.forEach((r, i) => { r[8] = childStatusF_(i + 2); });
+
+  if (last >= 2) sh.getRange(2, 1, last - 1, n).clearContent();
+  if (rows.length) sh.getRange(2, 1, rows.length, n).setValues(rows);
+}
+
+function childStatusF_(r) {
+  return `=IF(C${r}="","",IF(N(H${r})>=1,"مكتملة",IF(AND(ISNUMBER(F${r}),TODAY()>F${r}),"متأخرة",` +
+    `IF(AND(ISNUMBER(E${r}),TODAY()<E${r}),"لم تبدأ",IF(OR(N(H${r})>0,ISNUMBER(E${r})),"قيد التنفيذ","لم تبدأ")))))`;
+}
+
+function readChildren_(type) {
+  const cfg = CHILD[type];
+  const sh = sheet_(cfg.sheet);
+  SpreadsheetApp.flush();
+  const n = SCHEMA[cfg.schema].length;
+  const last = lastDataRow_(sh);
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, n).getValues().filter(r => r[0]).map(r => ({
+    id: r[0], parentId: r[1], name: r[2], weight: round2_(Number(r[3] || 0) * 100),
+    start: fmtDate_(r[4]), end: fmtDate_(r[5]), owner: r[6], progress: Math.round(Number(r[7] || 0) * 100),
+    status: r[8], order: Number(r[9] || 0), extra: cfg.extra === 'cost' ? Number(r[10] || 0) : r[10]
+  }));
+}
+
+function round2_(n) { return Math.round(n * 100) / 100; }
+
 /* ===================== إدارة المستخدمين (مدير النظام) ===================== */
 function listUsers(token) {
   requireRole_(token, ['admin']);
@@ -505,20 +641,20 @@ function readUsers_() {
 }
 
 /* ===================== تقرير الإنجاز (جانت) داخل الشيت ===================== */
-function buildGanttWeekly() { buildGanttReport_('week', '', '', 'all'); uiAlert_('تم تحديث تقرير الإنجاز (أسبوعي) ✅'); }
-function buildGanttMonthly() { buildGanttReport_('month', '', '', 'all'); uiAlert_('تم تحديث تقرير الإنجاز (شهري) ✅'); }
-function buildGanttQuarterly() { buildGanttReport_('quarter', '', '', 'all'); uiAlert_('تم تحديث تقرير الإنجاز (ربع سنوي) ✅'); }
+function buildGanttWeekly() { buildGanttReport_('week', '', '', 'all', true); uiAlert_('تم تحديث تقرير الإنجاز (أسبوعي) ✅'); }
+function buildGanttMonthly() { buildGanttReport_('month', '', '', 'all', true); uiAlert_('تم تحديث تقرير الإنجاز (شهري) ✅'); }
+function buildGanttQuarterly() { buildGanttReport_('quarter', '', '', 'all', true); uiAlert_('تم تحديث تقرير الإنجاز (ربع سنوي) ✅'); }
 
-function exportGantt(token, mode, from, to, scope) {
+function exportGantt(token, mode, from, to, scope, withSubs) {
   const u = session_(token);
-  const sh = buildGanttReport_(mode, from, to, scope);
+  const sh = buildGanttReport_(mode, from, to, scope, withSubs);
   log_(u.username, 'تصدير تقرير الإنجاز', mode + ' / ' + scope);
   return getSS_().getUrl() + '#gid=' + sh.getSheetId();
 }
 
-function buildGanttReport_(mode, from, to, scope) {
+function buildGanttReport_(mode, from, to, scope, withSubs) {
   mode = mode || 'month'; scope = scope || 'all';
-  const items = collectItems_(scope);
+  const items = collectItems_(scope, withSubs);
   if (!items.length) throw new Error('لا توجد بنود ذات تواريخ صالحة لإنشاء التقرير');
 
   const min = from ? parseDate_(from) : new Date(Math.min.apply(null, items.map(i => i.s)));
@@ -574,7 +710,8 @@ function buildGanttReport_(mode, from, to, scope) {
   sh.getRange(top, 4, N, 2).setNumberFormat('yyyy-mm-dd').setHorizontalAlignment('center');
   sh.getRange(top, 6, N, 1).setHorizontalAlignment('center');
   sh.getRange(top, 7, N, 1).setNumberFormat('0%').setHorizontalAlignment('center');
-  sh.getRange(top, 2, N, 1).setFontWeight('bold').setFontColor('#0078D4');
+  sh.getRange(top, 2, N, 1).setFontWeights(items.map(it => [it.child ? 'normal' : 'bold']))
+    .setFontColors(items.map(it => [it.child ? '#605E5C' : '#0078D4']));
 
   // تمييز الفترة الحالية
   const ti = periods.findIndex(p => today >= p.start && today <= p.end);
@@ -593,14 +730,28 @@ function buildGanttReport_(mode, from, to, scope) {
   return sh;
 }
 
-function collectItems_(scope) {
+function collectItems_(scope, withSubs) {
   const items = [];
-  const push = (type, name, owner, start, end, dur, progress) => {
+  const push = (type, name, owner, start, end, dur, progress, child) => {
     if (!start || !end) return;
-    items.push({ type: type, name: name, owner: owner, s: parseDate_(start), e: parseDate_(end), dur: dur, progress: progress || 0 });
+    const s = parseDate_(start), e = parseDate_(end);
+    items.push({ type: type, name: name, owner: owner, s: s, e: e, dur: dur || Math.round((e - s) / 864e5) + 1, progress: progress || 0, child: !!child });
   };
-  if (scope !== 'tasks') readProjects_().forEach(p => push('مشروع', p.name, p.responsible, p.start, p.end, p.duration, p.progress));
-  if (scope !== 'projects') readTasks_().forEach(t => push('مهمة', t.name, t.assignee, t.start, t.end, t.duration, t.progress));
+  const cache = {};
+  const addKids = (type, label, parentId) => {
+    if (!withSubs) return;
+    if (!cache[type]) cache[type] = readChildren_(type);
+    cache[type].filter(k => String(k.parentId) === String(parentId)).sort((a, b) => a.order - b.order)
+      .forEach(k => push(label, '    ↳ ' + k.name + ' (' + k.weight + '%)', k.owner, k.start, k.end, '', k.progress, true));
+  };
+  if (scope !== 'tasks') readProjects_().forEach(p => {
+    push('مشروع', p.name, p.responsible, p.start, p.end, p.duration, p.progress);
+    addKids('projects', 'مرحلة', p.id);
+  });
+  if (scope !== 'projects') readTasks_().forEach(t => {
+    push('مهمة', t.name, t.assignee, t.start, t.end, t.duration, t.progress);
+    addKids('tasks', 'مهمة فرعية', t.id);
+  });
   return items;
 }
 

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <?!= include('Login'); ?>
+  <?!= include('App'); ?>
+
+  <!-- عناصر مشتركة -->
+  <div id="toast" class="toast" hidden></div>
+  <div id="loader" class="loader" hidden><div class="spinner"></div></div>
+  <div id="dialog" class="dlg-back" hidden>
+    <div class="dlg">
+      <h3 id="dlgTitle">تأكيد</h3>
+      <p id="dlgMsg"></p>
+      <div class="dlg-foot">
+        <button class="btn primary" id="dlgOk">موافق</button>
+        <button class="btn" id="dlgCancel">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <?!= include('Scripts'); ?>
+</body>
+</html>

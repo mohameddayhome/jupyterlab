@@ -1,0 +1,725 @@
+/**
+ * نظام تخطيط وإدارة المهام والمشروعات - الإدارة المالية
+ * المرحلة الأولى: التهيئة + الدخول + المهام + المشروعات + تقرير الإنجاز
+ */
+
+/* ===================== الإعدادات العامة ===================== */
+const APP = {
+  NAME: 'نظام تخطيط وإدارة المهام - الإدارة المالية',
+  SESSION_SECONDS: 6 * 60 * 60,   // مدة الجلسة: 6 ساعات (الحد الأقصى للـ Cache)
+  MAX_ATTEMPTS: 5,                // محاولات الدخول قبل القفل
+  LOCK_SECONDS: 15 * 60,          // مدة القفل بعد تجاوز المحاولات
+  DATA_ROWS: 1000                 // عدد الصفوف المجهزة بالتنسيق والتحقق
+};
+
+const SH = {
+  USERS: 'المستخدمين',
+  TASKS: 'المهام',
+  PROJECTS: 'المشروعات',
+  LISTS: 'القوائم',
+  LOG: 'سجل_النشاط',
+  REPORT: 'تقرير_الإنجاز'
+};
+
+const SCHEMA = {
+  USERS: ['اسم المستخدم', 'كلمة المرور (مشفرة)', 'الملح', 'الاسم الكامل', 'البريد الإلكتروني', 'الدور', 'نشط', 'آخر دخول'],
+  TASKS: ['المعرف', 'المهمة', 'تاريخ البداية', 'تاريخ النهاية', 'الفترة بالأيام', 'المكلف بالمهمة', 'المتبقي (يوم)', 'نسبة الإنجاز', 'الحالة', 'ملاحظات', 'أنشئ بواسطة', 'تاريخ الإنشاء'],
+  PROJECTS: ['المعرف', 'اسم المشروع', 'تبويب المشروع', 'التكلفة التقديرية', 'تاريخ البدء', 'تاريخ الانتهاء', 'المدة الكلية (يوم)', 'الفترة المتبقية (يوم)', 'الموظف المسئول', 'نسبة الإنجاز', 'الحالة', 'أنشئ بواسطة', 'تاريخ الإنشاء'],
+  LISTS: ['تبويب المشروعات', 'الأدوار', 'الحالات'],
+  LOG: ['التاريخ', 'اسم المستخدم', 'الحدث', 'التفاصيل']
+};
+
+// ألوان مستوحاة من Dynamics 365
+const C = {
+  header: '#002050', headerText: '#FFFFFF', band: '#F3F6FB', line: '#E1DFDD',
+  done: '#0078D4', plan: '#C7E0F4', behind: '#FFD966', late: '#F1A7A9', today: '#FFB900'
+};
+
+const ROLES = ['admin', 'editor', 'viewer'];
+const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+/* ===================== تطبيق الويب ===================== */
+function doGet() {
+  return HtmlService.createTemplateFromFile('Index').evaluate()
+    .setTitle(APP.NAME)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+function include(name) {
+  return HtmlService.createHtmlOutputFromFile(name).getContent();
+}
+
+/* ===================== قائمة الشيت ===================== */
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('⚙️ نظام المهام')
+    .addItem('1) تهيئة النظام (إنشاء الشيتات والحقول)', 'setupApp')
+    .addItem('2) إضافة بيانات تجريبية', 'seedSampleData')
+    .addSeparator()
+    .addItem('تقرير الإنجاز - أسبوعي', 'buildGanttWeekly')
+    .addItem('تقرير الإنجاز - شهري', 'buildGanttMonthly')
+    .addItem('تقرير الإنجاز - ربع سنوي', 'buildGanttQuarterly')
+    .addSeparator()
+    .addItem('رابط التطبيق', 'showAppUrl')
+    .addToUi();
+}
+
+function showAppUrl() {
+  const url = ScriptApp.getService().getUrl();
+  uiAlert_(url ? 'رابط التطبيق:\n' + url : 'لم يتم نشر التطبيق بعد. من المحرر: نشر ← نشر جديد ← تطبيق ويب.');
+}
+
+/* ===================== التهيئة: إنشاء الشيتات والحقول والجداول ===================== */
+function setupApp() {
+  let ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) ss = SpreadsheetApp.create(APP.NAME);
+  PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', ss.getId());
+  ss.setSpreadsheetTimeZone(Session.getScriptTimeZone());
+
+  const users = ensureSheet_(ss, SH.USERS, SCHEMA.USERS);
+  const tasks = ensureSheet_(ss, SH.TASKS, SCHEMA.TASKS);
+  const projects = ensureSheet_(ss, SH.PROJECTS, SCHEMA.PROJECTS);
+  const lists = ensureSheet_(ss, SH.LISTS, SCHEMA.LISTS);
+  const log = ensureSheet_(ss, SH.LOG, SCHEMA.LOG);
+  if (!ss.getSheetByName(SH.REPORT)) ss.insertSheet(SH.REPORT).setRightToLeft(true);
+
+  seedLists_(lists);
+  formatUsers_(users);
+  formatTasks_(tasks, users);
+  formatProjects_(projects, users, lists);
+  formatSheet_(lists, [200, 140, 140]);
+  formatSheet_(log, [160, 140, 160, 360]);
+  log.getRange('A2:A').setNumberFormat('yyyy-mm-dd hh:mm:ss');
+
+  // إنشاء مدير النظام الافتراضي
+  if (users.getLastRow() < 2) {
+    createUser_({ username: 'admin', password: 'Admin@123', fullName: 'مدير النظام', email: '', role: 'admin', active: true });
+  }
+
+  // حذف الورقة الافتراضية الفارغة
+  ['Sheet1', 'ورقة1', 'الورقة1'].forEach(n => {
+    const s = ss.getSheetByName(n);
+    if (s && s.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(s);
+  });
+
+  ss.setActiveSheet(tasks);
+  log_('system', 'تهيئة النظام', 'تم إنشاء/تحديث الشيتات');
+  uiAlert_('تمت تهيئة النظام بنجاح ✅\n\nبيانات الدخول الافتراضية:\nاسم المستخدم: admin\nكلمة المرور: Admin@123\n\nغيّر كلمة المرور بعد أول دخول.');
+}
+
+function ensureSheet_(ss, name, headers) {
+  const sh = ss.getSheetByName(name) || ss.insertSheet(name);
+  sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+  return sh;
+}
+
+function formatSheet_(sh, widths) {
+  const n = widths.length, rows = APP.DATA_ROWS;
+  sh.setRightToLeft(true);
+  sh.setFrozenRows(1);
+  if (sh.getMaxRows() < rows) sh.insertRowsAfter(sh.getMaxRows(), rows - sh.getMaxRows());
+  if (sh.getMaxColumns() > n) sh.deleteColumns(n + 1, sh.getMaxColumns() - n);
+  widths.forEach((w, i) => sh.setColumnWidth(i + 1, w));
+
+  sh.getBandings().forEach(b => b.remove());
+  sh.getRange(1, 1, rows, n).applyRowBanding(SpreadsheetApp.BandingTheme.BLUE, true, false)
+    .setHeaderRowColor(C.header).setFirstRowColor('#FFFFFF').setSecondRowColor(C.band);
+
+  sh.getRange(1, 1, 1, n).setFontColor(C.headerText).setFontWeight('bold')
+    .setHorizontalAlignment('center').setVerticalAlignment('middle').setWrap(true);
+  sh.setRowHeight(1, 38);
+  sh.getRange(2, 1, rows - 1, n).setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle');
+}
+
+function formatUsers_(sh) {
+  formatSheet_(sh, [140, 120, 120, 200, 220, 110, 70, 160]);
+  sh.hideColumns(2, 2); // إخفاء كلمة المرور والملح
+  sh.getRange('F2:F').setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireValueInList(ROLES, true).setAllowInvalid(false).build());
+  sh.getRange('G2:G' + APP.DATA_ROWS).insertCheckboxes();
+  sh.getRange('H2:H').setNumberFormat('yyyy-mm-dd hh:mm');
+  protectWarning_(sh, 'بيانات المستخدمين - يفضل التعديل من التطبيق');
+}
+
+function formatTasks_(sh, users) {
+  formatSheet_(sh, [95, 300, 110, 110, 95, 170, 95, 95, 110, 250, 140, 140]);
+  const dv = () => SpreadsheetApp.newDataValidation();
+  sh.getRange('C2:D').setDataValidation(dv().requireDate().setAllowInvalid(false).setHelpText('أدخل تاريخًا صحيحًا').build());
+  sh.getRange('H2:H').setDataValidation(dv().requireNumberBetween(0, 1).setAllowInvalid(false).setHelpText('من 0% إلى 100%').build());
+  sh.getRange('F2:F').setDataValidation(dv().requireValueInRange(users.getRange('D2:D'), true).setAllowInvalid(true).build());
+  sh.getRange('C2:D').setNumberFormat('yyyy-mm-dd');
+  sh.getRange('E2:E').setNumberFormat('0');
+  sh.getRange('G2:G').setNumberFormat('0');
+  sh.getRange('H2:H').setNumberFormat('0%');
+  sh.getRange('L2:L').setNumberFormat('yyyy-mm-dd hh:mm');
+  sh.getRange('A2:A').setFontColor('#605E5C');
+  sh.getRange('B2:B').setFontColor('#0078D4').setFontWeight('bold');
+  sh.getRange('C2:I').setHorizontalAlignment('center');
+  sh.setConditionalFormatRules(statusRules_(sh, 'I2:I', 'H2:H'));
+}
+
+function formatProjects_(sh, users, lists) {
+  formatSheet_(sh, [95, 280, 150, 140, 110, 110, 100, 110, 170, 95, 110, 140, 140]);
+  const dv = () => SpreadsheetApp.newDataValidation();
+  sh.getRange('C2:C').setDataValidation(dv().requireValueInRange(lists.getRange('A2:A'), true).setAllowInvalid(false).build());
+  sh.getRange('D2:D').setDataValidation(dv().requireNumberGreaterThanOrEqualTo(0).setAllowInvalid(false).build());
+  sh.getRange('E2:F').setDataValidation(dv().requireDate().setAllowInvalid(false).build());
+  sh.getRange('I2:I').setDataValidation(dv().requireValueInRange(users.getRange('D2:D'), true).setAllowInvalid(true).build());
+  sh.getRange('J2:J').setDataValidation(dv().requireNumberBetween(0, 1).setAllowInvalid(false).build());
+  sh.getRange('D2:D').setNumberFormat('#,##0.00');
+  sh.getRange('E2:F').setNumberFormat('yyyy-mm-dd');
+  sh.getRange('G2:H').setNumberFormat('0');
+  sh.getRange('J2:J').setNumberFormat('0%');
+  sh.getRange('M2:M').setNumberFormat('yyyy-mm-dd hh:mm');
+  sh.getRange('A2:A').setFontColor('#605E5C');
+  sh.getRange('B2:B').setFontColor('#0078D4').setFontWeight('bold');
+  sh.getRange('E2:K').setHorizontalAlignment('center');
+  sh.setConditionalFormatRules(statusRules_(sh, 'K2:K', 'J2:J'));
+}
+
+function statusRules_(sh, statusA1, progressA1) {
+  const r = sh.getRange(statusA1);
+  const rule = (txt, bg, fg) => SpreadsheetApp.newConditionalFormatRule()
+    .whenTextEqualTo(txt).setBackground(bg).setFontColor(fg).setBold(true).setRanges([r]).build();
+  return [
+    rule('مكتملة', '#DFF6DD', '#107C10'),
+    rule('متأخرة', '#FDE7E9', '#A4262C'),
+    rule('قيد التنفيذ', '#DEECF9', '#005A9E'),
+    rule('لم تبدأ', '#F3F2F1', '#605E5C'),
+    SpreadsheetApp.newConditionalFormatRule().setRanges([sh.getRange(progressA1)])
+      .setGradientMinpointWithValue('#FFFFFF', SpreadsheetApp.InterpolationType.NUMBER, '0')
+      .setGradientMaxpointWithValue('#9FD89F', SpreadsheetApp.InterpolationType.NUMBER, '1').build()
+  ];
+}
+
+function seedLists_(sh) {
+  if (sh.getLastRow() > 1) return;
+  const cats = ['موازنة', 'حسابات عامة', 'خزينة', 'مراجعة داخلية', 'ضرائب', 'مشتريات', 'تحول رقمي', 'أخرى'];
+  const roles = ['admin', 'editor', 'viewer'];
+  const stats = ['لم تبدأ', 'قيد التنفيذ', 'متأخرة', 'مكتملة'];
+  const rows = cats.map((c, i) => [c, roles[i] || '', stats[i] || '']);
+  sh.getRange(2, 1, rows.length, 3).setValues(rows);
+}
+
+function protectWarning_(sh, desc) {
+  sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(p => p.remove());
+  sh.protect().setDescription(desc).setWarningOnly(true);
+}
+
+/* ===================== بيانات تجريبية ===================== */
+function seedSampleData() {
+  const t = today_();
+  const d = n => fmtDate_(new Date(t.getFullYear(), t.getMonth(), t.getDate() + n));
+  const me = 'مدير النظام';
+  [
+    ['إعداد الموازنة التقديرية للعام القادم', -40, 20, 'مدير النظام', 60],
+    ['مطابقة كشوف الحسابات البنكية', -10, 5, 'مدير النظام', 80],
+    ['إقفال الحسابات الشهرية', -5, 3, 'مدير النظام', 40],
+    ['مراجعة مستندات الصرف', -30, -3, 'مدير النظام', 70],
+    ['إعداد الإقرار الضريبي الربع سنوي', 5, 25, 'مدير النظام', 0],
+    ['تحديث سجل الأصول الثابتة', -60, -15, 'مدير النظام', 100]
+  ].forEach(r => upsertTask_({ name: r[0], start: d(r[1]), end: d(r[2]), assignee: r[3], progress: r[4], notes: '' }, me));
+
+  [
+    ['تطبيق نظام ERP للحسابات', 'تحول رقمي', 1500000, -90, 120, 35],
+    ['تطوير منظومة التحصيل الإلكتروني', 'خزينة', 450000, -30, 60, 20],
+    ['حوكمة إجراءات المشتريات', 'مشتريات', 120000, -120, -10, 85],
+    ['أتمتة تقارير الموازنة', 'موازنة', 250000, 15, 150, 0]
+  ].forEach(r => upsertProject_({ name: r[0], category: r[1], cost: r[2], start: d(r[3]), end: d(r[4]), responsible: me, progress: r[5] }, me));
+
+  uiAlert_('تمت إضافة بيانات تجريبية ✅');
+}
+
+/* ===================== الدخول والجلسات ===================== */
+function login(username, password) {
+  username = String(username || '').trim().toLowerCase();
+  if (!username || !password) throw new Error('أدخل اسم المستخدم وكلمة المرور');
+
+  const cache = CacheService.getScriptCache();
+  const attemptsKey = 'att_' + username;
+  const attempts = Number(cache.get(attemptsKey) || 0);
+  if (attempts >= APP.MAX_ATTEMPTS) throw new Error('تم قفل الحساب مؤقتًا بسبب محاولات خاطئة متكررة. حاول بعد 15 دقيقة.');
+
+  const sh = sheet_(SH.USERS);
+  const data = sh.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    const r = data[i];
+    if (String(r[0]).trim().toLowerCase() !== username) continue;
+    if (r[6] !== true) throw new Error('هذا الحساب غير مفعل. تواصل مع مدير النظام.');
+    if (hash_(password, r[2]) !== r[1]) break;
+
+    cache.remove(attemptsKey);
+    sh.getRange(i + 1, 8).setValue(new Date());
+    const user = { username: r[0], fullName: r[3], email: r[4], role: r[5] };
+    const token = Utilities.getUuid() + Utilities.getUuid().replace(/-/g, '');
+    cache.put('s_' + token, JSON.stringify(user), APP.SESSION_SECONDS);
+    log_(user.username, 'تسجيل دخول', '');
+    return { token: token, user: user };
+  }
+  cache.put(attemptsKey, String(attempts + 1), APP.LOCK_SECONDS);
+  log_(username, 'محاولة دخول فاشلة', '');
+  throw new Error('اسم المستخدم أو كلمة المرور غير صحيحة');
+}
+
+function logout(token) {
+  try {
+    const u = session_(token);
+    log_(u.username, 'تسجيل خروج', '');
+  } catch (e) { /* الجلسة منتهية بالفعل */ }
+  CacheService.getScriptCache().remove('s_' + token);
+  return true;
+}
+
+function changePassword(token, oldPass, newPass) {
+  const u = session_(token);
+  checkPassword_(newPass);
+  const sh = sheet_(SH.USERS);
+  const row = findRow_(sh, u.username, true);
+  const r = sh.getRange(row, 1, 1, 3).getValues()[0];
+  if (hash_(oldPass, r[2]) !== r[1]) throw new Error('كلمة المرور الحالية غير صحيحة');
+  const salt = Utilities.getUuid();
+  sh.getRange(row, 2, 1, 2).setValues([[hash_(newPass, salt), salt]]);
+  log_(u.username, 'تغيير كلمة المرور', '');
+  return true;
+}
+
+function session_(token) {
+  if (!token) throw new Error('SESSION_EXPIRED');
+  const cache = CacheService.getScriptCache();
+  const raw = cache.get('s_' + token);
+  if (!raw) throw new Error('SESSION_EXPIRED');
+  cache.put('s_' + token, raw, APP.SESSION_SECONDS); // تمديد الجلسة مع كل نشاط
+  return JSON.parse(raw);
+}
+
+function requireRole_(token, roles) {
+  const u = session_(token);
+  if (roles && roles.indexOf(u.role) < 0) throw new Error('ليس لديك صلاحية لتنفيذ هذا الإجراء');
+  return u;
+}
+
+function hash_(password, salt) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + '|' + password, Utilities.Charset.UTF_8);
+  return Utilities.base64Encode(bytes);
+}
+
+function checkPassword_(p) {
+  if (!p || String(p).length < 8) throw new Error('كلمة المرور يجب ألا تقل عن 8 أحرف');
+}
+
+/* ===================== تحميل البيانات للتطبيق ===================== */
+function getBootstrap(token) {
+  const user = session_(token);
+  return {
+    user: user,
+    tasks: readTasks_(),
+    projects: readProjects_(),
+    people: readUsers_().filter(u => u.active).map(u => u.fullName),
+    categories: readCategories_(),
+    sheetUrl: getSS_().getUrl(),
+    today: fmtDate_(today_())
+  };
+}
+
+/* ===================== المهام ===================== */
+function saveTask(token, t) {
+  const u = requireRole_(token, ['admin', 'editor']);
+  withLock_(() => upsertTask_(t, u.fullName));
+  log_(u.username, t.id ? 'تعديل مهمة' : 'إضافة مهمة', t.name);
+  return readTasks_();
+}
+
+function deleteTask(token, id) {
+  const u = requireRole_(token, ['admin', 'editor']);
+  withLock_(() => {
+    const sh = sheet_(SH.TASKS);
+    sh.deleteRow(findRow_(sh, id, true));
+  });
+  log_(u.username, 'حذف مهمة', id);
+  return readTasks_();
+}
+
+function upsertTask_(t, byName) {
+  if (!t.name || !String(t.name).trim()) throw new Error('اسم المهمة مطلوب');
+  checkDates_(t.start, t.end);
+  const sh = sheet_(SH.TASKS);
+  let row = t.id ? findRow_(sh, t.id, false) : -1;
+  let createdBy = byName, createdAt = new Date();
+  if (row > 0) {
+    const old = sh.getRange(row, 11, 1, 2).getValues()[0];
+    createdBy = old[0]; createdAt = old[1];
+  } else {
+    row = sh.getLastRow() + 1;
+    t.id = nextId_(sh, 'TSK');
+  }
+  const r = row;
+  sh.getRange(r, 1, 1, SCHEMA.TASKS.length).setValues([[
+    t.id,
+    safe_(t.name),
+    parseDate_(t.start),
+    parseDate_(t.end),
+    `=IF(AND(ISNUMBER(C${r}),ISNUMBER(D${r})),D${r}-C${r}+1,"")`,
+    safe_(t.assignee),
+    `=IF(ISNUMBER(D${r}),IF(N(H${r})>=1,0,MAX(0,D${r}-TODAY())),"")`,
+    clampPct_(t.progress) / 100,
+    `=IF(B${r}="","",IF(N(H${r})>=1,"مكتملة",IF(TODAY()<C${r},"لم تبدأ",IF(TODAY()>D${r},"متأخرة","قيد التنفيذ"))))`,
+    safe_(t.notes),
+    createdBy,
+    createdAt
+  ]]);
+  return t.id;
+}
+
+function readTasks_() {
+  const sh = sheet_(SH.TASKS);
+  SpreadsheetApp.flush();
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, SCHEMA.TASKS.length).getValues().filter(r => r[0]).map(r => ({
+    id: r[0], name: r[1], start: fmtDate_(r[2]), end: fmtDate_(r[3]), duration: num_(r[4]),
+    assignee: r[5], remaining: num_(r[6]), progress: Math.round(Number(r[7] || 0) * 100),
+    status: r[8], notes: r[9], createdBy: r[10], createdAt: fmtDateTime_(r[11])
+  }));
+}
+
+/* ===================== المشروعات ===================== */
+function saveProject(token, p) {
+  const u = requireRole_(token, ['admin', 'editor']);
+  withLock_(() => upsertProject_(p, u.fullName));
+  log_(u.username, p.id ? 'تعديل مشروع' : 'إضافة مشروع', p.name);
+  return readProjects_();
+}
+
+function deleteProject(token, id) {
+  const u = requireRole_(token, ['admin', 'editor']);
+  withLock_(() => {
+    const sh = sheet_(SH.PROJECTS);
+    sh.deleteRow(findRow_(sh, id, true));
+  });
+  log_(u.username, 'حذف مشروع', id);
+  return readProjects_();
+}
+
+function upsertProject_(p, byName) {
+  if (!p.name || !String(p.name).trim()) throw new Error('اسم المشروع مطلوب');
+  if (Number(p.cost) < 0) throw new Error('التكلفة التقديرية لا يمكن أن تكون سالبة');
+  checkDates_(p.start, p.end);
+  const sh = sheet_(SH.PROJECTS);
+  let row = p.id ? findRow_(sh, p.id, false) : -1;
+  let createdBy = byName, createdAt = new Date();
+  if (row > 0) {
+    const old = sh.getRange(row, 12, 1, 2).getValues()[0];
+    createdBy = old[0]; createdAt = old[1];
+  } else {
+    row = sh.getLastRow() + 1;
+    p.id = nextId_(sh, 'PRJ');
+  }
+  const r = row;
+  sh.getRange(r, 1, 1, SCHEMA.PROJECTS.length).setValues([[
+    p.id,
+    safe_(p.name),
+    safe_(p.category),
+    Number(p.cost || 0),
+    parseDate_(p.start),
+    parseDate_(p.end),
+    `=IF(AND(ISNUMBER(E${r}),ISNUMBER(F${r})),F${r}-E${r}+1,"")`,
+    `=IF(ISNUMBER(F${r}),IF(N(J${r})>=1,0,MAX(0,F${r}-TODAY())),"")`,
+    safe_(p.responsible),
+    clampPct_(p.progress) / 100,
+    `=IF(B${r}="","",IF(N(J${r})>=1,"مكتملة",IF(TODAY()<E${r},"لم تبدأ",IF(TODAY()>F${r},"متأخرة","قيد التنفيذ"))))`,
+    createdBy,
+    createdAt
+  ]]);
+  return p.id;
+}
+
+function readProjects_() {
+  const sh = sheet_(SH.PROJECTS);
+  SpreadsheetApp.flush();
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, SCHEMA.PROJECTS.length).getValues().filter(r => r[0]).map(r => ({
+    id: r[0], name: r[1], category: r[2], cost: Number(r[3] || 0), start: fmtDate_(r[4]), end: fmtDate_(r[5]),
+    duration: num_(r[6]), remaining: num_(r[7]), responsible: r[8], progress: Math.round(Number(r[9] || 0) * 100),
+    status: r[10], createdBy: r[11], createdAt: fmtDateTime_(r[12])
+  }));
+}
+
+function readCategories_() {
+  const sh = sheet_(SH.LISTS);
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, 1).getValues().map(r => r[0]).filter(String);
+}
+
+/* ===================== إدارة المستخدمين (مدير النظام) ===================== */
+function listUsers(token) {
+  requireRole_(token, ['admin']);
+  return readUsers_();
+}
+
+function saveUser(token, u) {
+  const me = requireRole_(token, ['admin']);
+  if (ROLES.indexOf(u.role) < 0) throw new Error('دور غير صالح');
+  if (!u.fullName) throw new Error('الاسم الكامل مطلوب');
+  withLock_(() => {
+    const sh = sheet_(SH.USERS);
+    const row = findRow_(sh, u.username, false);
+    if (u.isNew) {
+      if (row > 0) throw new Error('اسم المستخدم موجود بالفعل');
+      createUser_(u);
+    } else {
+      if (row < 0) throw new Error('المستخدم غير موجود');
+      if (u.username === me.username && (u.role !== 'admin' || !u.active)) throw new Error('لا يمكنك إلغاء صلاحية حسابك الحالي');
+      sh.getRange(row, 4, 1, 4).setValues([[safe_(u.fullName), safe_(u.email), u.role, !!u.active]]);
+      if (u.password) {
+        checkPassword_(u.password);
+        const salt = Utilities.getUuid();
+        sh.getRange(row, 2, 1, 2).setValues([[hash_(u.password, salt), salt]]);
+      }
+    }
+  });
+  log_(me.username, u.isNew ? 'إضافة مستخدم' : 'تعديل مستخدم', u.username);
+  return readUsers_();
+}
+
+function createUser_(u) {
+  const username = String(u.username || '').trim().toLowerCase();
+  if (!/^[a-z0-9._-]{3,30}$/.test(username)) throw new Error('اسم المستخدم: 3-30 حرفًا إنجليزيًا أو أرقامًا بدون مسافات');
+  checkPassword_(u.password);
+  const salt = Utilities.getUuid();
+  sheet_(SH.USERS).appendRow([username, hash_(u.password, salt), salt, safe_(u.fullName), safe_(u.email), u.role || 'viewer', u.active !== false, '']);
+}
+
+function readUsers_() {
+  const sh = sheet_(SH.USERS);
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, 8).getValues().filter(r => r[0]).map(r => ({
+    username: r[0], fullName: r[3], email: r[4], role: r[5], active: r[6] === true, lastLogin: fmtDateTime_(r[7])
+  }));
+}
+
+/* ===================== تقرير الإنجاز (جانت) داخل الشيت ===================== */
+function buildGanttWeekly() { buildGanttReport_('week', '', '', 'all'); uiAlert_('تم تحديث تقرير الإنجاز (أسبوعي) ✅'); }
+function buildGanttMonthly() { buildGanttReport_('month', '', '', 'all'); uiAlert_('تم تحديث تقرير الإنجاز (شهري) ✅'); }
+function buildGanttQuarterly() { buildGanttReport_('quarter', '', '', 'all'); uiAlert_('تم تحديث تقرير الإنجاز (ربع سنوي) ✅'); }
+
+function exportGantt(token, mode, from, to, scope) {
+  const u = session_(token);
+  const sh = buildGanttReport_(mode, from, to, scope);
+  log_(u.username, 'تصدير تقرير الإنجاز', mode + ' / ' + scope);
+  return getSS_().getUrl() + '#gid=' + sh.getSheetId();
+}
+
+function buildGanttReport_(mode, from, to, scope) {
+  mode = mode || 'month'; scope = scope || 'all';
+  const items = collectItems_(scope);
+  if (!items.length) throw new Error('لا توجد بنود ذات تواريخ صالحة لإنشاء التقرير');
+
+  const min = from ? parseDate_(from) : new Date(Math.min.apply(null, items.map(i => i.s)));
+  const max = to ? parseDate_(to) : new Date(Math.max.apply(null, items.map(i => i.e)));
+  if (max < min) throw new Error('تاريخ النهاية يجب أن يكون بعد تاريخ البداية');
+  const periods = buildPeriods_(min, max, mode);
+  const today = today_();
+
+  const ss = getSS_();
+  const sh = ss.getSheetByName(SH.REPORT) || ss.insertSheet(SH.REPORT);
+  sh.clear();
+  sh.setConditionalFormatRules([]);
+  sh.getBandings().forEach(b => b.remove());
+  sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).breakApart();
+  sh.setRightToLeft(true);
+
+  const fixed = ['النوع', 'البند', 'المسئول', 'البدء', 'الانتهاء', 'المدة (يوم)', 'الإنجاز'];
+  const F = fixed.length, P = periods.length, W = F + P, N = items.length, top = 5;
+  if (sh.getMaxColumns() < W) sh.insertColumnsAfter(sh.getMaxColumns(), W - sh.getMaxColumns());
+  if (sh.getMaxRows() < N + top + 2) sh.insertRowsAfter(sh.getMaxRows(), N + top + 2 - sh.getMaxRows());
+
+  // العنوان
+  const modeLabel = { week: 'أسبوعي', month: 'شهري', quarter: 'ربع سنوي' }[mode];
+  const scopeLabel = { projects: 'المشروعات', tasks: 'المهام', all: 'المشروعات والمهام' }[scope];
+  sh.getRange(1, 1, 1, W).merge().setValue('تقرير الإنجاز — ' + scopeLabel + ' — تقسيم ' + modeLabel + ' — بتاريخ ' + fmtDate_(today))
+    .setBackground(C.header).setFontColor('#FFFFFF').setFontSize(14).setFontWeight('bold').setHorizontalAlignment('right');
+  sh.setRowHeight(1, 40);
+
+  // مفتاح الألوان
+  const legend = [['منجز', C.done, '#FFFFFF'], ['مخطط', C.plan, '#000000'], ['متأخر عن الخطة', C.behind, '#000000'], ['تجاوز تاريخ الانتهاء', C.late, '#000000'], ['الفترة الحالية', C.today, '#000000']];
+  legend.forEach((l, i) => sh.getRange(2, i + 2).setValue(l[0]).setBackground(l[1]).setFontColor(l[2]).setHorizontalAlignment('center').setFontSize(9));
+  sh.getRange(2, 1).setValue('مفتاح الألوان:').setFontWeight('bold');
+
+  // رؤوس الأعمدة (صفان: مجموعة + فترة)
+  for (let c = 0; c < F; c++) sh.getRange(3, c + 1, 2, 1).merge().setValue(fixed[c]);
+  let runStart = 0;
+  for (let i = 1; i <= P; i++) {
+    if (i === P || periods[i].group !== periods[runStart].group) {
+      sh.getRange(3, F + runStart + 1, 1, i - runStart).merge().setValue(periods[runStart].group);
+      runStart = i;
+    }
+  }
+  sh.getRange(4, F + 1, 1, P).setValues([periods.map(p => p.label)]);
+  sh.getRange(3, 1, 2, W).setBackground(C.header).setFontColor('#FFFFFF').setFontWeight('bold')
+    .setHorizontalAlignment('center').setVerticalAlignment('middle').setFontSize(9);
+
+  // البيانات مع التظليل
+  const values = items.map(it => [it.type, it.name, it.owner, it.s, it.e, it.dur, it.progress / 100].concat(periods.map(() => '')));
+  const bgs = items.map(it => fixed.map(() => '#FFFFFF').concat(periods.map(p => C[cellState_(it, p, today)] || '#FFFFFF')));
+  const body = sh.getRange(top, 1, N, W);
+  body.setValues(values).setBackgrounds(bgs).setFontSize(10).setVerticalAlignment('middle')
+    .setBorder(true, true, true, true, true, true, C.line, SpreadsheetApp.BorderStyle.SOLID);
+  sh.getRange(top, 4, N, 2).setNumberFormat('yyyy-mm-dd').setHorizontalAlignment('center');
+  sh.getRange(top, 6, N, 1).setHorizontalAlignment('center');
+  sh.getRange(top, 7, N, 1).setNumberFormat('0%').setHorizontalAlignment('center');
+  sh.getRange(top, 2, N, 1).setFontWeight('bold').setFontColor('#0078D4');
+
+  // تمييز الفترة الحالية
+  const ti = periods.findIndex(p => today >= p.start && today <= p.end);
+  if (ti >= 0) {
+    sh.getRange(3, F + ti + 1, 2, 1).setBackground(C.today).setFontColor('#000000');
+    sh.getRange(top, F + ti + 1, N, 1).setBorder(null, true, null, true, null, null, C.today, SpreadsheetApp.BorderStyle.SOLID_THICK);
+  }
+
+  // أحجام الأعمدة والتجميد
+  [70, 280, 150, 95, 95, 80, 75].forEach((w, i) => sh.setColumnWidth(i + 1, w));
+  sh.setColumnWidths(F + 1, P, { week: 46, month: 70, quarter: 85 }[mode]);
+  sh.setRowHeights(top, N, 26);
+  sh.setFrozenRows(4);
+  sh.setFrozenColumns(2);
+  ss.setActiveSheet(sh);
+  return sh;
+}
+
+function collectItems_(scope) {
+  const items = [];
+  const push = (type, name, owner, start, end, dur, progress) => {
+    if (!start || !end) return;
+    items.push({ type: type, name: name, owner: owner, s: parseDate_(start), e: parseDate_(end), dur: dur, progress: progress || 0 });
+  };
+  if (scope !== 'tasks') readProjects_().forEach(p => push('مشروع', p.name, p.responsible, p.start, p.end, p.duration, p.progress));
+  if (scope !== 'projects') readTasks_().forEach(t => push('مهمة', t.name, t.assignee, t.start, t.end, t.duration, t.progress));
+  return items;
+}
+
+function buildPeriods_(min, max, mode) {
+  const out = [];
+  let cur;
+  if (mode === 'week') cur = new Date(min.getFullYear(), min.getMonth(), min.getDate() - min.getDay()); // يبدأ الأسبوع الأحد
+  else if (mode === 'quarter') cur = new Date(min.getFullYear(), Math.floor(min.getMonth() / 3) * 3, 1);
+  else cur = new Date(min.getFullYear(), min.getMonth(), 1);
+
+  while (cur <= max && out.length < 156) {
+    let next, label, group;
+    if (mode === 'week') {
+      next = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 7);
+      label = pad_(cur.getDate()) + '/' + pad_(cur.getMonth() + 1);
+      group = AR_MONTHS[cur.getMonth()] + ' ' + cur.getFullYear();
+    } else if (mode === 'quarter') {
+      next = new Date(cur.getFullYear(), cur.getMonth() + 3, 1);
+      label = 'الربع ' + (Math.floor(cur.getMonth() / 3) + 1);
+      group = String(cur.getFullYear());
+    } else {
+      next = new Date(cur.getFullYear(), cur.getMonth() + 1, 1);
+      label = AR_MONTHS[cur.getMonth()];
+      group = String(cur.getFullYear());
+    }
+    out.push({ start: cur, end: new Date(next.getFullYear(), next.getMonth(), next.getDate() - 1), label: label, group: group });
+    cur = next;
+  }
+  return out;
+}
+
+/** حالة الخلية: done منجز | plan مخطط | behind متأخر عن الخطة | late تجاوز الانتهاء */
+function cellState_(it, p, today) {
+  if (it.e < p.start || it.s > p.end) return '';
+  if (it.progress >= 100) return 'done';
+  const total = Math.round((it.e - it.s) / 864e5) + 1;
+  const doneDays = Math.round(total * it.progress / 100);
+  if (doneDays > 0) {
+    const doneEnd = new Date(it.s.getFullYear(), it.s.getMonth(), it.s.getDate() + doneDays - 1);
+    if (p.start <= doneEnd) return 'done';
+  }
+  if (it.e < today) return 'late';
+  const ov = p.start > it.s ? p.start : it.s;
+  return ov < today ? 'behind' : 'plan';
+}
+
+/* ===================== أدوات مساعدة ===================== */
+function getSS_() {
+  const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  if (id) return SpreadsheetApp.openById(id);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) throw new Error('لم يتم العثور على ملف البيانات. شغّل الدالة setupApp أولاً.');
+  return ss;
+}
+
+function sheet_(name) {
+  const sh = getSS_().getSheetByName(name);
+  if (!sh) throw new Error('الشيت "' + name + '" غير موجود. شغّل setupApp أولاً.');
+  return sh;
+}
+
+function findRow_(sh, id, mustExist) {
+  const last = sh.getLastRow();
+  if (last >= 2) {
+    const ids = sh.getRange(2, 1, last - 1, 1).getValues();
+    for (let i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(id)) return i + 2;
+  }
+  if (mustExist) throw new Error('السجل غير موجود: ' + id);
+  return -1;
+}
+
+function nextId_(sh, prefix) {
+  const last = sh.getLastRow();
+  let max = 0;
+  if (last >= 2) sh.getRange(2, 1, last - 1, 1).getValues().forEach(r => {
+    const n = Number(String(r[0]).replace(prefix + '-', ''));
+    if (n > max) max = n;
+  });
+  return prefix + '-' + ('0000' + (max + 1)).slice(-4);
+}
+
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+function log_(user, action, details) {
+  try {
+    sheet_(SH.LOG).appendRow([new Date(), user, action, safe_(details)]);
+  } catch (e) { Logger.log(e); }
+}
+
+function checkDates_(start, end) {
+  if (!start || !end) throw new Error('تاريخ البداية والنهاية مطلوبان');
+  if (parseDate_(end) < parseDate_(start)) throw new Error('تاريخ النهاية يجب أن يكون بعد تاريخ البداية أو مساويًا له');
+}
+
+/** منع إدخال صيغ في الحقول النصية */
+function safe_(v) {
+  const s = String(v == null ? '' : v).trim();
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+}
+
+function clampPct_(v) { return Math.max(0, Math.min(100, Math.round(Number(v) || 0))); }
+function num_(v) { return v === '' || v == null ? '' : Number(v); }
+function pad_(n) { return ('0' + n).slice(-2); }
+function today_() { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); }
+
+function parseDate_(s) {
+  if (!s) return '';
+  if (s instanceof Date) return s;
+  const p = String(s).split('-').map(Number);
+  return new Date(p[0], p[1] - 1, p[2]);
+}
+
+function fmtDate_(d) {
+  return d instanceof Date ? Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd') : (d || '');
+}
+
+function fmtDateTime_(d) {
+  return d instanceof Date ? Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') : (d || '');
+}
+
+function uiAlert_(msg) {
+  try { SpreadsheetApp.getUi().alert(msg); } catch (e) { Logger.log(msg); }
+}

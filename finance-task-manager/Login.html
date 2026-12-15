@@ -1,0 +1,32 @@
+<!-- صفحة تسجيل الدخول -->
+<section id="loginView" class="login-page" hidden>
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      </div>
+      <div>
+        <div class="brand-title">الإدارة المالية</div>
+        <div class="brand-sub">نظام تخطيط وإدارة المهام والمشروعات</div>
+      </div>
+    </div>
+
+    <h1>تسجيل الدخول</h1>
+    <form id="loginForm" autocomplete="on">
+      <label class="fl">
+        <span>اسم المستخدم</span>
+        <input id="lgUser" name="username" type="text" autocomplete="username" required dir="ltr">
+      </label>
+      <label class="fl">
+        <span>كلمة المرور</span>
+        <input id="lgPass" name="password" type="password" autocomplete="current-password" required dir="ltr">
+      </label>
+      <div id="lgErr" class="lg-err" hidden></div>
+      <div class="login-actions">
+        <button type="submit" class="btn primary wide" id="lgBtn">دخول</button>
+      </div>
+    </form>
+    <p class="login-hint">نسيت كلمة المرور؟ تواصل مع مدير النظام.</p>
+  </div>
+  <div class="login-foot">© الإدارة المالية — جميع الحقوق محفوظة</div>
+</section>

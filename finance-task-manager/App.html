@@ -1,0 +1,60 @@
+<!-- واجهة التطبيق الرئيسية -->
+<section id="appView" class="app" hidden>
+  <!-- الشريط العلوي -->
+  <header class="topbar">
+    <button class="tb-icon" id="navToggle" title="القائمة"><span data-ic="waffle"></span></button>
+    <div class="tb-app">الإدارة المالية</div>
+    <div class="tb-sep"></div>
+    <div class="tb-module" id="tbModule">الرئيسية</div>
+    <div class="tb-spacer"></div>
+    <div class="tb-user" id="userBtn">
+      <div class="tb-user-txt">
+        <div id="userName"></div>
+        <div id="userRole" class="tb-role"></div>
+      </div>
+      <div class="avatar" id="userInit"></div>
+      <div class="user-menu" id="userMenu" hidden>
+        <button data-act="changePass"><span data-ic="key"></span>تغيير كلمة المرور</button>
+        <button data-act="logout"><span data-ic="logout"></span>تسجيل الخروج</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="shell">
+    <!-- القائمة الجانبية -->
+    <nav class="sitemap" id="sitemap">
+      <div class="nav-group">عام</div>
+      <a data-view="home"><span data-ic="home"></span>الرئيسية</a>
+      <div class="nav-group">العمل</div>
+      <a data-view="tasks"><span data-ic="tasks"></span>المهام</a>
+      <a data-view="projects"><span data-ic="projects"></span>المشروعات</a>
+      <div class="nav-group">التقارير</div>
+      <a data-view="report"><span data-ic="report"></span>تقرير الإنجاز</a>
+      <div class="nav-group" data-admin>الإعدادات</div>
+      <a data-view="users" data-admin><span data-ic="users"></span>المستخدمون</a>
+    </nav>
+
+    <!-- منطقة العمل -->
+    <main class="main">
+      <div class="cmdbar" id="cmdbar"></div>
+      <div class="content" id="content"></div>
+    </main>
+  </div>
+
+  <!-- لوحة النموذج الجانبية (Quick Create) -->
+  <div class="panel-back" id="panelBack" hidden></div>
+  <aside class="panel" id="panel" hidden>
+    <div class="panel-head">
+      <div>
+        <div class="panel-sub" id="panelSub"></div>
+        <h2 id="panelTitle"></h2>
+      </div>
+      <button class="tb-icon dark" id="panelClose" title="إغلاق"><span data-ic="close"></span></button>
+    </div>
+    <form class="panel-body" id="panelForm" novalidate></form>
+    <div class="panel-foot">
+      <button class="btn primary" id="panelSave">حفظ وإغلاق</button>
+      <button class="btn" id="panelCancel">إلغاء</button>
+    </div>
+  </aside>
+</section>

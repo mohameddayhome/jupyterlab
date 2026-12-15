@@ -1,0 +1,664 @@
+<script>
+/* ===================== أدوات عامة ===================== */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const ROLE_LABEL = { admin: 'مدير النظام', editor: 'محرر', viewer: 'مشاهد' };
+const MODULE_LABEL = { home: 'الرئيسية', tasks: 'المهام', projects: 'المشروعات', report: 'تقرير الإنجاز', users: 'المستخدمون' };
+
+const ICONS = {
+  add:'M12 5v14M5 12h14', edit:'M4 20h4L19 9l-4-4L4 16v4z', del:'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  refresh:'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7', sheet:'M4 4h16v16H4zM4 10h16M4 15h16M10 4v16',
+  print:'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z', export:'M12 3v12M7 10l5 5 5-5M4 21h16',
+  home:'M3 11l9-8 9 8M5 9v12h14V9', tasks:'M10 6h10M10 12h10M10 18h10M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17',
+  projects:'M3 7h18v13H3zM8 7V4h8v3M3 12h18', report:'M4 20V4M4 20h16M8 16v-5M12 16V7M16 16v-3',
+  users:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a7 7 0 0 1 14 0v1M17 11a3 3 0 1 0 0-6M22 21v-1a5 5 0 0 0-4-5',
+  search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5', close:'M6 6l12 12M18 6L6 18',
+  key:'M15 3a6 6 0 1 1-4.7 9.7L4 19v2h3v-2h2v-2h2l1.3-1.3', logout:'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
+  waffle:'M4 4h3v3H4zM10.5 4h3v3h-3zM17 4h3v3h-3zM4 10.5h3v3H4zM10.5 10.5h3v3h-3zM17 10.5h3v3h-3zM4 17h3v3H4zM10.5 17h3v3h-3zM17 17h3v3h-3z'
+};
+const icon = n => `<svg class="ic ${n === 'waffle' ? 'fill' : ''}" viewBox="0 0 24 24"><path d="${ICONS[n]}"/></svg>`;
+
+// التواريخ (بصيغة yyyy-mm-dd)
+const pd = s => { if (!s) return null; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const today0 = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); };
+const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const dayDiff = (a, b) => Math.round((b - a) / 864e5);
+const pad = n => String(n).padStart(2, '0');
+const iso = d => d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : '';
+const fd = s => { const d = pd(s); return d ? `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}` : ''; };
+const money = n => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+/* ===================== الحالة ===================== */
+const S = {
+  token: sessionStorage.getItem('fin_token'),
+  user: null, d: null, view: 'home',
+  filter: { tasks: 'all', projects: 'all' }, q: '', sort: { key: null, dir: 1 }, sel: null,
+  users: [], rpt: { scope: 'projects', mode: 'month', from: '', to: '', cat: '' }
+};
+const canEdit = () => S.user && S.user.role !== 'viewer';
+const isAdmin = () => S.user && S.user.role === 'admin';
+
+/* ===================== الاتصال بالخادم ===================== */
+let loading = 0;
+function busy(on) { loading += on ? 1 : -1; $('#loader').hidden = loading <= 0; }
+
+function api(fn, ...args) {
+  busy(true);
+  return new Promise((resolve, reject) => {
+    try {
+    google.script.run
+      .withSuccessHandler(r => { busy(false); resolve(r); })
+      .withFailureHandler(err => {
+        busy(false);
+        const msg = (err && err.message) || String(err);
+        if (msg.indexOf('SESSION_EXPIRED') >= 0) { endSession(); toast('انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى', 'error'); }
+        reject(new Error(msg));
+      })[fn](...args);
+    } catch (err) { busy(false); reject(err); }
+  });
+}
+
+let toastTimer;
+function toast(msg, type) {
+  const t = $('#toast');
+  t.textContent = msg; t.className = 'toast ' + (type || ''); t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 3500);
+}
+
+function confirmDlg(msg, title) {
+  return new Promise(res => {
+    $('#dlgTitle').textContent = title || 'تأكيد'; $('#dlgMsg').textContent = msg; $('#dialog').hidden = false;
+    const done = v => { $('#dialog').hidden = true; $('#dlgOk').onclick = $('#dlgCancel').onclick = null; res(v); };
+    $('#dlgOk').onclick = () => done(true); $('#dlgCancel').onclick = () => done(false);
+  });
+}
+
+/* ===================== الدخول والخروج ===================== */
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('#lgErr').hidden = true; $('#lgBtn').disabled = true;
+  try {
+    const r = await api('login', $('#lgUser').value, $('#lgPass').value);
+    S.token = r.token; sessionStorage.setItem('fin_token', r.token);
+    $('#lgPass').value = '';
+    await loadApp();
+  } catch (err) {
+    $('#lgErr').textContent = err.message; $('#lgErr').hidden = false;
+  } finally { $('#lgBtn').disabled = false; }
+});
+
+function showLogin() { $('#appView').hidden = true; $('#loginView').hidden = false; setTimeout(() => $('#lgUser').focus(), 50); }
+
+function endSession() {
+  sessionStorage.removeItem('fin_token'); S.token = null; S.user = null;
+  closePanel(); showLogin();
+}
+
+async function doLogout() {
+  try { await api('logout', S.token); } catch (e) {}
+  endSession();
+}
+
+async function loadApp() {
+  const b = await api('getBootstrap', S.token);
+  S.user = b.user; S.d = b;
+  $('#loginView').hidden = true; $('#appView').hidden = false;
+  $('#userName').textContent = b.user.fullName;
+  $('#userRole').textContent = ROLE_LABEL[b.user.role] || b.user.role;
+  $('#userInit').textContent = b.user.fullName.split(' ').slice(0, 2).map(w => w[0]).join('');
+  $$('[data-admin]').forEach(el => el.hidden = !isAdmin());
+  navigate(S.view);
+}
+
+async function refreshData() {
+  const b = await api('getBootstrap', S.token);
+  S.d = b; render(); toast('تم تحديث البيانات', 'ok');
+}
+
+/* ===================== التنقل ===================== */
+function navigate(view) {
+  if (view === 'users' && !isAdmin()) view = 'home';
+  S.view = view; S.q = ''; S.sel = null; S.sort = { key: null, dir: 1 };
+  $$('.sitemap a').forEach(a => a.classList.toggle('active', a.dataset.view === view));
+  $('#tbModule').textContent = MODULE_LABEL[view];
+  if (window.innerWidth < 760) $('#sitemap').classList.add('collapsed');
+  render();
+}
+
+function render() {
+  ({ home: renderHome, tasks: () => renderGrid('tasks'), projects: () => renderGrid('projects'), report: renderReport, users: renderUsers })[S.view]();
+}
+
+/* ===================== شريط الأوامر ===================== */
+const CMD = {};
+function setCmd(list) {
+  $('#cmdbar').innerHTML = list.map((c, i) => {
+    if (c === '|') return '<span class="cmd-sep"></span>';
+    if (c.hide) return '';
+    CMD[i] = c.fn;
+    return `<button class="cmd" data-cmd="${i}" ${c.disabled ? 'disabled' : ''}>${icon(c.icon)}${esc(c.label)}</button>`;
+  }).join('');
+}
+$('#cmdbar').addEventListener('click', e => { const b = e.target.closest('[data-cmd]'); if (b && !b.disabled) CMD[b.dataset.cmd](); });
+
+/* ===================== أدوات العرض ===================== */
+const STATUS_CLS = { 'مكتملة': 's-done', 'متأخرة': 's-late', 'قيد التنفيذ': 's-run', 'لم تبدأ': 's-new' };
+const chip = s => s ? `<span class="chip ${STATUS_CLS[s] || 's-new'}">${esc(s)}</span>` : '';
+const progCell = p => `<div class="prog"><div class="prog-bar"><i class="${p >= 100 ? 'full' : ''}" style="width:${p}%"></i></div><span>${p}%</span></div>`;
+const remCell = (v, r) => r.status === 'متأخرة' ? `<span class="rem-late">متأخرة</span>` : esc(v);
+
+/* ===================== الرئيسية ===================== */
+function renderHome() {
+  setCmd([{ icon: 'refresh', label: 'تحديث', fn: refreshData }, { icon: 'sheet', label: 'فتح ملف البيانات', fn: () => window.open(S.d.sheetUrl, '_blank') }]);
+  const T = S.d.tasks, P = S.d.projects;
+  const avg = a => a.length ? Math.round(a.reduce((s, x) => s + x.progress, 0) / a.length) : 0;
+  const lateT = T.filter(t => t.status === 'متأخرة');
+  const today = today0();
+  const soon = P.filter(p => p.status !== 'مكتملة' && p.end && dayDiff(today, pd(p.end)) <= 30).sort((a, b) => a.end.localeCompare(b.end));
+  const mine = T.filter(t => t.assignee === S.user.fullName && t.status !== 'مكتملة');
+
+  $('#content').innerHTML = `
+    <h2 class="page">مرحبًا، ${esc(S.user.fullName)}</h2>
+    <div class="tiles">
+      <div class="tile"><div class="k">إجمالي المهام</div><div class="v">${T.length}</div></div>
+      <div class="tile t-err"><div class="k">المهام المتأخرة</div><div class="v">${lateT.length}</div></div>
+      <div class="tile t-ok"><div class="k">متوسط إنجاز المهام</div><div class="v">${avg(T)}%</div></div>
+      <div class="tile"><div class="k">المشروعات</div><div class="v">${P.length}</div></div>
+      <div class="tile t-warn"><div class="k">إجمالي التكلفة التقديرية</div><div class="v">${money(P.reduce((s, p) => s + p.cost, 0))}</div></div>
+      <div class="tile t-ok"><div class="k">متوسط إنجاز المشروعات</div><div class="v">${avg(P)}%</div></div>
+    </div>
+    <div class="cards">
+      ${miniCard('المهام المتأخرة', lateT, ['المهمة', 'المكلف', 'تاريخ النهاية', 'الإنجاز'], t => [lnk('tasks', t), esc(t.assignee), fd(t.end), progCell(t.progress)])}
+      ${miniCard('مهامي المفتوحة', mine, ['المهمة', 'تاريخ النهاية', 'المتبقي', 'الحالة'], t => [lnk('tasks', t), fd(t.end), esc(t.remaining), chip(t.status)])}
+      ${miniCard('مشروعات تنتهي خلال 30 يومًا', soon, ['المشروع', 'المسئول', 'تاريخ الانتهاء', 'الإنجاز'], p => [lnk('projects', p), esc(p.responsible), fd(p.end), progCell(p.progress)])}
+    </div>`;
+}
+const lnk = (type, r) => `<span class="lnk" data-open="${type}" data-id="${esc(r.id)}">${esc(r.name)}</span>`;
+function miniCard(title, rows, heads, fn) {
+  const body = rows.length ? rows.slice(0, 8).map(r => `<tr>${fn(r).map(c => `<td>${c}</td>`).join('')}</tr>`).join('')
+    : `<tr><td colspan="${heads.length}" class="empty">لا توجد سجلات</td></tr>`;
+  return `<div class="card"><h3>${title} (${rows.length})</h3><table class="grid"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+/* ===================== الجداول: المهام والمشروعات ===================== */
+const GRIDS = {
+  tasks: {
+    entity: 'مهمة', person: 'assignee', dataKey: 'tasks',
+    views: { all: 'كل المهام', active: 'المهام النشطة', late: 'المهام المتأخرة', done: 'المهام المكتملة', mine: 'مهامي' },
+    cols: [
+      { k: 'name', t: 'المهمة', link: true },
+      { k: 'start', t: 'تاريخ البداية', f: fd, num: 1 },
+      { k: 'end', t: 'تاريخ النهاية', f: fd, num: 1 },
+      { k: 'duration', t: 'الفترة بالأيام', num: 1 },
+      { k: 'assignee', t: 'المكلف بالمهمة' },
+      { k: 'remaining', t: 'المتبقي (يوم)', num: 1, f: remCell },
+      { k: 'progress', t: 'نسبة الإنجاز', f: progCell },
+      { k: 'status', t: 'الحالة', f: chip }
+    ]
+  },
+  projects: {
+    entity: 'مشروع', person: 'responsible', dataKey: 'projects',
+    views: { all: 'كل المشروعات', active: 'المشروعات النشطة', late: 'المشروعات المتأخرة', done: 'المشروعات المكتملة', mine: 'مشروعاتي' },
+    cols: [
+      { k: 'name', t: 'اسم المشروع', link: true },
+      { k: 'category', t: 'تبويب المشروع' },
+      { k: 'cost', t: 'التكلفة التقديرية', f: money, num: 1 },
+      { k: 'start', t: 'تاريخ البدء', f: fd, num: 1 },
+      { k: 'end', t: 'تاريخ الانتهاء', f: fd, num: 1 },
+      { k: 'remaining', t: 'الفترة المتبقية (يوم)', num: 1, f: remCell },
+      { k: 'responsible', t: 'الموظف المسئول' },
+      { k: 'progress', t: 'نسبة الإنجاز', f: progCell },
+      { k: 'status', t: 'الحالة', f: chip }
+    ]
+  }
+};
+
+function gridRows(type) {
+  const g = GRIDS[type], f = S.filter[type], q = S.q.trim().toLowerCase();
+  let rows = S.d[g.dataKey].filter(r =>
+    f === 'all' ? true :
+    f === 'active' ? r.status === 'قيد التنفيذ' || r.status === 'لم تبدأ' :
+    f === 'late' ? r.status === 'متأخرة' :
+    f === 'done' ? r.status === 'مكتملة' :
+    f === 'mine' ? r[g.person] === S.user.fullName : true);
+  if (q) rows = rows.filter(r => g.cols.some(c => String(r[c.k] == null ? '' : r[c.k]).toLowerCase().includes(q)));
+  if (S.sort.key) {
+    const k = S.sort.key, d = S.sort.dir;
+    rows = rows.slice().sort((a, b) => {
+      const x = a[k], y = b[k];
+      return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ar')) * d;
+    });
+  }
+  return rows;
+}
+
+function renderGrid(type) {
+  const g = GRIDS[type];
+  setCmd([
+    { icon: 'add', label: 'جديد', fn: () => openForm(type, null), hide: !canEdit() },
+    { icon: 'edit', label: 'تحرير', fn: () => openForm(type, findRec(type, S.sel)), disabled: !S.sel, hide: !canEdit() },
+    { icon: 'del', label: 'حذف', fn: () => deleteRec(type), disabled: !S.sel, hide: !canEdit() },
+    '|',
+    { icon: 'refresh', label: 'تحديث', fn: refreshData },
+    { icon: 'export', label: 'تصدير CSV', fn: () => exportCsv(type) },
+    { icon: 'sheet', label: 'فتح في Google Sheets', fn: () => window.open(S.d.sheetUrl, '_blank') }
+  ]);
+  $('#content').innerHTML = `
+    <div class="view-head">
+      <div class="view-title"><select id="viewSel">${Object.entries(g.views).map(([k, v]) => `<option value="${k}" ${S.filter[type] === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="search">${icon('search')}<input id="q" placeholder="البحث في هذا العرض" value="${esc(S.q)}"></div>
+    </div>
+    <div class="grid-wrap"><table class="grid">
+      <thead><tr><th class="chk"></th>${g.cols.map(c => `<th data-sort="${c.k}" class="${c.num ? 'num' : ''}">${c.t}<span class="arr">${S.sort.key === c.k ? (S.sort.dir > 0 ? '▲' : '▼') : ''}</span></th>`).join('')}</tr></thead>
+      <tbody id="gridBody"></tbody>
+    </table></div>
+    <div class="grid-foot" id="gridFoot"></div>`;
+  renderGridBody(type);
+  $('#viewSel').onchange = e => { S.filter[type] = e.target.value; S.sel = null; renderGrid(type); };
+  $('#q').oninput = e => { S.q = e.target.value; renderGridBody(type); };
+  $$('[data-sort]').forEach(th => th.onclick = () => {
+    const k = th.dataset.sort;
+    S.sort = { key: k, dir: S.sort.key === k ? -S.sort.dir : 1 };
+    renderGrid(type);
+  });
+}
+
+function renderGridBody(type) {
+  const g = GRIDS[type], rows = gridRows(type);
+  $('#gridBody').innerHTML = rows.length ? rows.map(r => `
+    <tr data-id="${esc(r.id)}" class="${S.sel === r.id ? 'sel' : ''}">
+      <td class="chk"><span class="radio"></span></td>
+      ${g.cols.map(c => {
+        const v = c.f ? c.f(r[c.k], r) : esc(r[c.k]);
+        return `<td class="${c.num ? 'num' : ''}">${c.link ? lnk(type, r) : v}</td>`;
+      }).join('')}
+    </tr>`).join('') : `<tr><td colspan="${g.cols.length + 1}" class="empty">لا توجد سجلات في هذا العرض</td></tr>`;
+  $('#gridFoot').textContent = `${rows.length} سجل`;
+  $$('#gridBody tr[data-id]').forEach(tr => {
+    tr.onclick = e => {
+      if (e.target.closest('.lnk')) return;
+      S.sel = S.sel === tr.dataset.id ? null : tr.dataset.id;
+      renderGrid(type);
+    };
+    tr.ondblclick = () => openForm(type, findRec(type, tr.dataset.id));
+  });
+}
+
+const findRec = (type, id) => S.d[GRIDS[type].dataKey].find(r => r.id === id);
+
+// فتح السجل من أي رابط
+$('#content').addEventListener('click', e => {
+  const l = e.target.closest('[data-open]');
+  if (l) openForm(l.dataset.open, findRec(l.dataset.open, l.dataset.id));
+});
+
+async function deleteRec(type) {
+  const rec = findRec(type, S.sel);
+  if (!rec) return;
+  if (!await confirmDlg(`هل تريد حذف "${rec.name}"؟ لا يمكن التراجع عن هذا الإجراء.`, 'تأكيد الحذف')) return;
+  try {
+    const list = await api(type === 'tasks' ? 'deleteTask' : 'deleteProject', S.token, rec.id);
+    S.d[GRIDS[type].dataKey] = list; S.sel = null; render(); toast('تم الحذف بنجاح', 'ok');
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+function exportCsv(type) {
+  const g = GRIDS[type], rows = gridRows(type);
+  const csv = [g.cols.map(c => c.t)].concat(rows.map(r => g.cols.map(c => c.k === 'progress' ? r[c.k] + '%' : r[c.k])))
+    .map(r => r.map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = (type === 'tasks' ? 'المهام' : 'المشروعات') + '.csv';
+  a.click();
+}
+
+/* ===================== النموذج الجانبي ===================== */
+let panelSave = null;
+function openPanel(sub, title, html, onSave, readonly) {
+  $('#panelSub').textContent = sub; $('#panelTitle').textContent = title;
+  $('#panelForm').innerHTML = html;
+  $('#panelSave').hidden = !!readonly;
+  if (readonly) $$('#panelForm input, #panelForm select, #panelForm textarea').forEach(el => el.disabled = true);
+  panelSave = onSave;
+  $('#panel').hidden = $('#panelBack').hidden = false;
+  const first = $('#panelForm input:not([readonly]), #panelForm select');
+  if (first && !readonly) first.focus();
+}
+function closePanel() { $('#panel').hidden = $('#panelBack').hidden = true; panelSave = null; }
+function formErr(msg) {
+  let el = $('#panelForm .ferr');
+  if (!el) { el = document.createElement('div'); el.className = 'ferr'; $('#panelForm').prepend(el); }
+  el.textContent = msg;
+}
+$('#panelClose').onclick = $('#panelCancel').onclick = $('#panelBack').onclick = closePanel;
+$('#panelSave').onclick = async () => {
+  if (!panelSave) return;
+  $('#panelSave').disabled = true;
+  try { await panelSave(); } catch (err) { formErr(err.message); } finally { $('#panelSave').disabled = false; }
+};
+$('#panelForm').addEventListener('submit', e => { e.preventDefault(); $('#panelSave').click(); });
+
+const fld = (label, inner, req) => `<div class="field"><label>${label}${req ? '<span class="req">*</span>' : ''}</label>${inner}</div>`;
+const v = id => $('#' + id).value.trim();
+
+function peopleList() {
+  return `<datalist id="peopleDl">${S.d.people.map(p => `<option value="${esc(p)}">`).join('')}</datalist>`;
+}
+
+function progressField(val) {
+  return fld('نسبة الإنجاز', `<div class="rangebox"><input type="range" id="fPr" min="0" max="100" step="5" value="${val}"><input type="number" id="fPrN" min="0" max="100" value="${val}"><span>%</span></div>`);
+}
+
+function wireDates() {
+  const calc = () => {
+    const s = pd(v('fStart')), e = pd(v('fEnd'));
+    $('#fDur').value = s && e && e >= s ? dayDiff(s, e) + 1 : '';
+    $('#fRem').value = e ? (Number(v('fPrN')) >= 100 ? 0 : Math.max(0, dayDiff(today0(), e))) : '';
+  };
+  ['fStart', 'fEnd'].forEach(id => $('#' + id).addEventListener('change', calc));
+  $('#fPr').oninput = () => { $('#fPrN').value = $('#fPr').value; calc(); };
+  $('#fPrN').oninput = () => { $('#fPr').value = $('#fPrN').value; calc(); };
+  calc();
+}
+
+function checkForm(obj, nameLabel) {
+  if (!obj.name) throw new Error(nameLabel + ' مطلوب');
+  if (!obj.start || !obj.end) throw new Error('تاريخ البداية والنهاية مطلوبان');
+  if (pd(obj.end) < pd(obj.start)) throw new Error('تاريخ النهاية يجب أن يكون بعد تاريخ البداية');
+  if (obj.progress < 0 || obj.progress > 100) throw new Error('نسبة الإنجاز من 0 إلى 100');
+}
+
+function openForm(type, rec) {
+  if (type === 'tasks') return openTaskForm(rec);
+  if (type === 'projects') return openProjectForm(rec);
+}
+
+function openTaskForm(t) {
+  t = t || { name: '', start: iso(today0()), end: '', assignee: '', progress: 0, notes: '' };
+  const html = `
+    <div class="sec-title">بيانات المهمة</div>
+    ${fld('المهمة', `<input id="fName" value="${esc(t.name)}" maxlength="250">`, 1)}
+    ${fld('تاريخ البداية', `<input type="date" id="fStart" value="${t.start}">`, 1)}
+    ${fld('تاريخ النهاية', `<input type="date" id="fEnd" value="${t.end}">`, 1)}
+    ${fld('الفترة بالأيام', `<input id="fDur" readonly>`)}
+    ${fld('المكلف بالمهمة', `<input id="fWho" list="peopleDl" value="${esc(t.assignee)}">${peopleList()}`)}
+    <div class="sec-title">المتابعة</div>
+    ${progressField(t.progress)}
+    ${fld('المتبقي (يوم)', `<input id="fRem" readonly>`)}
+    ${fld('ملاحظات', `<textarea id="fNotes">${esc(t.notes)}</textarea>`)}
+    ${t.id ? `<div class="grid-foot">أنشئت بواسطة ${esc(t.createdBy)} — ${esc(t.createdAt)}</div>` : ''}`;
+  openPanel(t.id ? 'مهمة: ' + t.id : 'إنشاء سريع', t.id ? t.name : 'مهمة جديدة', html, async () => {
+    const obj = { id: t.id, name: v('fName'), start: v('fStart'), end: v('fEnd'), assignee: v('fWho'), progress: Number(v('fPrN')), notes: v('fNotes') };
+    checkForm(obj, 'اسم المهمة');
+    S.d.tasks = await api('saveTask', S.token, obj);
+    closePanel(); render(); toast('تم حفظ المهمة', 'ok');
+  }, !canEdit());
+  wireDates();
+}
+
+function openProjectForm(p) {
+  p = p || { name: '', category: '', cost: '', start: iso(today0()), end: '', responsible: '', progress: 0 };
+  const cats = S.d.categories.map(c => `<option ${c === p.category ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  const html = `
+    <div class="sec-title">بيانات المشروع</div>
+    ${fld('اسم المشروع', `<input id="fName" value="${esc(p.name)}" maxlength="250">`, 1)}
+    ${fld('تبويب المشروع', `<select id="fCat"><option value="">— اختر —</option>${cats}</select>`, 1)}
+    ${fld('التكلفة التقديرية', `<input type="number" id="fCost" min="0" step="0.01" value="${p.cost}">`)}
+    ${fld('الموظف المسئول', `<input id="fWho" list="peopleDl" value="${esc(p.responsible)}">${peopleList()}`)}
+    <div class="sec-title">الجدول الزمني</div>
+    ${fld('تاريخ البدء', `<input type="date" id="fStart" value="${p.start}">`, 1)}
+    ${fld('تاريخ الانتهاء', `<input type="date" id="fEnd" value="${p.end}">`, 1)}
+    ${fld('المدة الكلية (يوم)', `<input id="fDur" readonly>`)}
+    ${fld('الفترة المتبقية (يوم)', `<input id="fRem" readonly>`)}
+    ${progressField(p.progress)}
+    ${p.id ? `<div class="grid-foot">أنشئ بواسطة ${esc(p.createdBy)} — ${esc(p.createdAt)}</div>` : ''}`;
+  openPanel(p.id ? 'مشروع: ' + p.id : 'إنشاء سريع', p.id ? p.name : 'مشروع جديد', html, async () => {
+    const obj = { id: p.id, name: v('fName'), category: v('fCat'), cost: Number(v('fCost') || 0), start: v('fStart'), end: v('fEnd'), responsible: v('fWho'), progress: Number(v('fPrN')) };
+    checkForm(obj, 'اسم المشروع');
+    if (!obj.category) throw new Error('تبويب المشروع مطلوب');
+    if (obj.cost < 0) throw new Error('التكلفة لا يمكن أن تكون سالبة');
+    S.d.projects = await api('saveProject', S.token, obj);
+    closePanel(); render(); toast('تم حفظ المشروع', 'ok');
+  }, !canEdit());
+  wireDates();
+}
+
+/* ===================== تقرير الإنجاز (جانت) ===================== */
+function rptItems() {
+  const R = S.rpt, out = [];
+  const add = (type, r, owner) => { if (r.start && r.end) out.push({ type, id: r.id, name: r.name, owner, start: r.start, end: r.end, s: pd(r.start), e: pd(r.end), dur: r.duration, progress: r.progress, status: r.status }); };
+  if (R.scope !== 'tasks') S.d.projects.filter(p => !R.cat || p.category === R.cat).forEach(p => add('مشروع', p, p.responsible));
+  if (R.scope !== 'projects') S.d.tasks.forEach(t => add('مهمة', t, t.assignee));
+  return out;
+}
+
+function buildPeriods(min, max, mode) {
+  const out = [];
+  let cur = mode === 'week' ? addD(min, -min.getDay())
+    : mode === 'quarter' ? new Date(min.getFullYear(), Math.floor(min.getMonth() / 3) * 3, 1)
+    : new Date(min.getFullYear(), min.getMonth(), 1);
+  while (cur <= max && out.length < 156) {
+    let next, label, group;
+    if (mode === 'week') { next = addD(cur, 7); label = `${pad(cur.getDate())}/${pad(cur.getMonth() + 1)}`; group = `${AR_MONTHS[cur.getMonth()]} ${cur.getFullYear()}`; }
+    else if (mode === 'quarter') { next = new Date(cur.getFullYear(), cur.getMonth() + 3, 1); label = 'الربع ' + (Math.floor(cur.getMonth() / 3) + 1); group = String(cur.getFullYear()); }
+    else { next = new Date(cur.getFullYear(), cur.getMonth() + 1, 1); label = AR_MONTHS[cur.getMonth()]; group = String(cur.getFullYear()); }
+    out.push({ start: cur, end: addD(next, -1), label, group });
+    cur = next;
+  }
+  return out;
+}
+
+// نفس منطق الخادم: done منجز | plan مخطط | behind متأخر عن الخطة | late تجاوز الانتهاء
+function cellState(it, p, today) {
+  if (it.e < p.start || it.s > p.end) return '';
+  if (it.progress >= 100) return 'done';
+  const total = dayDiff(it.s, it.e) + 1, doneDays = Math.round(total * it.progress / 100);
+  if (doneDays > 0 && p.start <= addD(it.s, doneDays - 1)) return 'done';
+  if (it.e < today) return 'late';
+  const ov = p.start > it.s ? p.start : it.s;
+  return ov < today ? 'behind' : 'plan';
+}
+
+const STATE_LABEL = { done: 'منجز', plan: 'مخطط', behind: 'متأخر عن الخطة', late: 'تجاوز تاريخ الانتهاء' };
+
+function renderReport() {
+  setCmd([
+    { icon: 'refresh', label: 'تحديث', fn: refreshData },
+    { icon: 'print', label: 'طباعة', fn: () => window.print() },
+    { icon: 'sheet', label: 'تصدير إلى Google Sheets', fn: exportGanttToSheet }
+  ]);
+  const R = S.rpt;
+  const all = rptItems();
+  const minD = all.length ? iso(new Date(Math.min(...all.map(i => i.s)))) : iso(today0());
+  const maxD = all.length ? iso(new Date(Math.max(...all.map(i => i.e)))) : iso(addD(today0(), 90));
+  const opt = (val, cur, txt) => `<option value="${val}" ${val === cur ? 'selected' : ''}>${txt}</option>`;
+
+  $('#content').innerHTML = `
+    <h2 class="page">تقرير الإنجاز</h2>
+    <div class="rpt-bar">
+      <label>النطاق<select id="rScope">${opt('projects', R.scope, 'المشروعات')}${opt('tasks', R.scope, 'المهام')}${opt('all', R.scope, 'المشروعات والمهام')}</select></label>
+      <label>تقسيم الفترات<select id="rMode">${opt('week', R.mode, 'أسبوعي')}${opt('month', R.mode, 'شهري')}${opt('quarter', R.mode, 'ربع سنوي')}</select></label>
+      <label>تبويب المشروع<select id="rCat"><option value="">الكل</option>${S.d.categories.map(c => opt(c, R.cat, esc(c))).join('')}</select></label>
+      <label>من<input type="date" id="rFrom" value="${R.from || minD}"></label>
+      <label>إلى<input type="date" id="rTo" value="${R.to || maxD}"></label>
+      <button class="btn" id="rReset">إعادة ضبط الفترة</button>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--g-done)"></i>منجز</span>
+      <span><i style="background:var(--g-plan)"></i>المدة المقدرة (مخطط)</span>
+      <span><i style="background:var(--g-behind)"></i>متأخر عن الخطة</span>
+      <span><i style="background:var(--g-late)"></i>تجاوز تاريخ الانتهاء</span>
+      <span><i style="background:var(--g-today)"></i>الفترة الحالية</span>
+    </div>
+    <div class="gantt-wrap" id="ganttWrap"></div>
+    <div class="rpt-sum" id="rptSum"></div>`;
+
+  const rerender = () => {
+    R.scope = v('rScope'); R.mode = v('rMode'); R.cat = v('rCat'); R.from = v('rFrom'); R.to = v('rTo');
+    $('#rCat').disabled = R.scope === 'tasks';
+    drawGantt();
+  };
+  ['rScope', 'rMode', 'rCat', 'rFrom', 'rTo'].forEach(id => $('#' + id).onchange = () => {
+    if (id === 'rScope' || id === 'rCat') { R.from = R.to = ''; R.scope = v('rScope'); R.cat = v('rCat'); return renderReport(); }
+    rerender();
+  });
+  $('#rReset').onclick = () => { R.from = R.to = ''; renderReport(); };
+  rerender();
+}
+
+function drawGantt() {
+  const R = S.rpt, items = rptItems(), today = today0();
+  const wrap = $('#ganttWrap');
+  if (!items.length) { wrap.innerHTML = '<div class="empty">لا توجد بنود ذات تواريخ لعرضها</div>'; $('#rptSum').innerHTML = ''; return; }
+  const from = pd(R.from), to = pd(R.to);
+  if (!from || !to || to < from) { wrap.innerHTML = '<div class="empty">حدد فترة صحيحة</div>'; return; }
+  const periods = buildPeriods(from, to, R.mode);
+  const nowIdx = periods.findIndex(p => today >= p.start && today <= p.end);
+
+  // صف المجموعات (سنة / شهر)
+  const groups = [];
+  periods.forEach(p => { const g = groups[groups.length - 1]; if (g && g.name === p.group) g.n++; else groups.push({ name: p.group, n: 1 }); });
+
+  const fixedHeads = ['المسئول', 'البدء', 'الانتهاء', 'المدة', 'الإنجاز'];
+  let html = `<table class="gantt m-${R.mode}"><thead>
+    <tr><th rowspan="2" class="fx sticky">البند</th>${fixedHeads.map(h => `<th rowspan="2" class="fx">${h}</th>`).join('')}
+      ${groups.map(g => `<th colspan="${g.n}">${esc(g.name)}</th>`).join('')}</tr>
+    <tr>${periods.map((p, i) => `<th class="${i === nowIdx ? 'now' : ''}" title="${iso(p.start)} → ${iso(p.end)}">${p.label}</th>`).join('')}</tr>
+  </thead><tbody>`;
+
+  const counts = { done: 0, plan: 0, behind: 0, late: 0 };
+  const row = it => {
+    const cells = periods.map((p, i) => {
+      const st = cellState(it, p, today);
+      if (st) counts[st]++;
+      return `<td class="c ${st} ${i === nowIdx ? 'now' : ''}" ${st ? `title="${esc(it.name)} — ${STATE_LABEL[st]}"` : ''}></td>`;
+    }).join('');
+    return `<tr>
+      <td class="fx sticky" title="${esc(it.name)}"><span class="lnk" data-open="${it.type === 'مشروع' ? 'projects' : 'tasks'}" data-id="${esc(it.id)}">${esc(it.name)}</span> <span class="type">· ${it.type}</span></td>
+      <td class="fx">${esc(it.owner)}</td><td class="fx">${fd(it.start)}</td><td class="fx">${fd(it.end)}</td>
+      <td class="fx">${esc(it.dur)}</td><td class="fx">${progCell(it.progress)}</td>${cells}</tr>`;
+  };
+  const span = periods.length + 6;
+  if (R.scope === 'all') {
+    const pr = items.filter(i => i.type === 'مشروع'), ts = items.filter(i => i.type === 'مهمة');
+    if (pr.length) html += `<tr class="sec"><td colspan="${span}">المشروعات (${pr.length})</td></tr>` + pr.map(row).join('');
+    if (ts.length) html += `<tr class="sec"><td colspan="${span}">المهام (${ts.length})</td></tr>` + ts.map(row).join('');
+  } else html += items.map(row).join('');
+  html += '</tbody></table>';
+  wrap.innerHTML = html;
+
+  const late = items.filter(i => i.status === 'متأخرة').length;
+  const avg = Math.round(items.reduce((s, i) => s + i.progress, 0) / items.length);
+  $('#rptSum').innerHTML = `
+    <span>عدد البنود: <b>${items.length}</b></span>
+    <span>عدد الفترات: <b>${periods.length}</b></span>
+    <span>متوسط الإنجاز: <b>${avg}%</b></span>
+    <span>بنود متأخرة: <b style="color:var(--err)">${late}</b></span>
+    ${periods.length >= 156 ? '<span style="color:var(--err)">تم عرض أول 156 فترة فقط، اختر تقسيمًا أكبر.</span>' : ''}`;
+}
+
+async function exportGanttToSheet() {
+  const R = S.rpt;
+  try {
+    const url = await api('exportGantt', S.token, R.mode, R.from, R.to, R.scope);
+    toast('تم إنشاء التقرير في شيت "تقرير_الإنجاز"', 'ok');
+    window.open(url, '_blank');
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+/* ===================== المستخدمون (مدير النظام) ===================== */
+async function renderUsers() {
+  setCmd([
+    { icon: 'add', label: 'مستخدم جديد', fn: () => openUserForm(null) },
+    { icon: 'edit', label: 'تحرير', fn: () => openUserForm(S.users.find(u => u.username === S.sel)), disabled: !S.sel },
+    '|',
+    { icon: 'refresh', label: 'تحديث', fn: renderUsers }
+  ]);
+  $('#content').innerHTML = '<h2 class="page">المستخدمون</h2><div class="grid-wrap"><div class="empty">جارٍ التحميل…</div></div>';
+  try { S.users = await api('listUsers', S.token); } catch (err) { return toast(err.message, 'error'); }
+  drawUsers();
+}
+
+function drawUsers() {
+  $('#content').innerHTML = `<h2 class="page">المستخدمون</h2>
+    <div class="grid-wrap"><table class="grid"><thead><tr><th class="chk"></th><th>اسم المستخدم</th><th>الاسم الكامل</th><th>البريد الإلكتروني</th><th>الدور</th><th>الحالة</th><th>آخر دخول</th></tr></thead>
+    <tbody>${S.users.map(u => `<tr data-u="${esc(u.username)}" class="${S.sel === u.username ? 'sel' : ''}">
+      <td class="chk"><span class="radio"></span></td><td><span class="lnk" data-u-open="${esc(u.username)}">${esc(u.username)}</span></td>
+      <td>${esc(u.fullName)}</td><td>${esc(u.email)}</td><td>${ROLE_LABEL[u.role] || esc(u.role)}</td>
+      <td>${u.active ? '<span class="chip s-done">نشط</span>' : '<span class="chip s-new">غير نشط</span>'}</td><td>${esc(u.lastLogin)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="grid-foot">${S.users.length} مستخدم</div>`;
+  $$('tr[data-u]').forEach(tr => {
+    tr.onclick = e => {
+      if (e.target.closest('[data-u-open]')) return openUserForm(S.users.find(u => u.username === tr.dataset.u));
+      S.sel = S.sel === tr.dataset.u ? null : tr.dataset.u;
+      setCmd([
+        { icon: 'add', label: 'مستخدم جديد', fn: () => openUserForm(null) },
+        { icon: 'edit', label: 'تحرير', fn: () => openUserForm(S.users.find(u => u.username === S.sel)), disabled: !S.sel },
+        '|', { icon: 'refresh', label: 'تحديث', fn: renderUsers }
+      ]);
+      $$('tr[data-u]').forEach(r => r.classList.toggle('sel', r.dataset.u === S.sel));
+    };
+  });
+}
+
+function openUserForm(u) {
+  const isNew = !u;
+  u = u || { username: '', fullName: '', email: '', role: 'editor', active: true };
+  const roles = Object.entries(ROLE_LABEL).map(([k, t]) => `<option value="${k}" ${k === u.role ? 'selected' : ''}>${t}</option>`).join('');
+  const html = `
+    <div class="sec-title">بيانات المستخدم</div>
+    ${fld('اسم المستخدم', `<input id="uName" dir="ltr" value="${esc(u.username)}" ${isNew ? '' : 'readonly'} placeholder="مثال: ahmed.ali">`, 1)}
+    ${fld('الاسم الكامل', `<input id="uFull" value="${esc(u.fullName)}">`, 1)}
+    ${fld('البريد الإلكتروني', `<input id="uMail" type="email" dir="ltr" value="${esc(u.email)}">`)}
+    ${fld('الدور', `<select id="uRole">${roles}</select>`, 1)}
+    ${fld('نشط', `<input type="checkbox" id="uAct" ${u.active ? 'checked' : ''}>`)}
+    <div class="sec-title">كلمة المرور</div>
+    ${fld(isNew ? 'كلمة المرور' : 'كلمة مرور جديدة', `<input id="uPass" type="password" dir="ltr" placeholder="${isNew ? '8 أحرف على الأقل' : 'اتركها فارغة للإبقاء على الحالية'}">`, isNew)}`;
+  openPanel(isNew ? 'إنشاء سريع' : 'مستخدم', isNew ? 'مستخدم جديد' : u.fullName, html, async () => {
+    const obj = { isNew, username: v('uName').toLowerCase(), fullName: v('uFull'), email: v('uMail'), role: v('uRole'), active: $('#uAct').checked, password: $('#uPass').value };
+    if (!obj.username || !obj.fullName) throw new Error('اسم المستخدم والاسم الكامل مطلوبان');
+    if ((isNew || obj.password) && obj.password.length < 8) throw new Error('كلمة المرور يجب ألا تقل عن 8 أحرف');
+    S.users = await api('saveUser', S.token, obj);
+    const b = await api('getBootstrap', S.token); S.d = b;
+    closePanel(); drawUsers(); toast('تم حفظ المستخدم', 'ok');
+  });
+}
+
+function openChangePass() {
+  const html = `
+    ${fld('كلمة المرور الحالية', `<input id="pOld" type="password" dir="ltr">`, 1)}
+    ${fld('كلمة المرور الجديدة', `<input id="pNew" type="password" dir="ltr" placeholder="8 أحرف على الأقل">`, 1)}
+    ${fld('تأكيد كلمة المرور', `<input id="pNew2" type="password" dir="ltr">`, 1)}`;
+  openPanel('الحساب', 'تغيير كلمة المرور', html, async () => {
+    const o = $('#pOld').value, n = $('#pNew').value;
+    if (n.length < 8) throw new Error('كلمة المرور الجديدة يجب ألا تقل عن 8 أحرف');
+    if (n !== $('#pNew2').value) throw new Error('كلمتا المرور غير متطابقتين');
+    await api('changePassword', S.token, o, n);
+    closePanel(); toast('تم تغيير كلمة المرور', 'ok');
+  });
+}
+
+/* ===================== التهيئة ===================== */
+(function init() {
+  $$('[data-ic]').forEach(el => el.outerHTML = icon(el.dataset.ic));
+  $$('.sitemap a').forEach(a => {
+    const txt = a.lastChild; const span = document.createElement('span');
+    span.className = 'lbl'; span.textContent = txt.textContent.trim(); a.replaceChild(span, txt);
+    a.onclick = () => navigate(a.dataset.view);
+  });
+  $('#navToggle').onclick = () => $('#sitemap').classList.toggle('collapsed');
+  $('#userBtn').onclick = e => { if (!e.target.closest('#userMenu')) $('#userMenu').hidden = !$('#userMenu').hidden; };
+  document.addEventListener('click', e => { if (!e.target.closest('#userBtn')) $('#userMenu').hidden = true; });
+  $('#userMenu').onclick = e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    $('#userMenu').hidden = true;
+    b.dataset.act === 'logout' ? doLogout() : openChangePass();
+  };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closePanel(); });
+
+  if (S.token) loadApp().catch(() => endSession());
+  else showLogin();
+})();
+</script>

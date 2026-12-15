@@ -60,6 +60,7 @@ function onOpen() {
     .addItem('تقرير الإنجاز - ربع سنوي', 'buildGanttQuarterly')
     .addSeparator()
     .addItem('رابط التطبيق', 'showAppUrl')
+    .addItem('إعادة تعيين حساب admin', 'resetAdmin')
     .addToUi();
 }
 
@@ -91,7 +92,7 @@ function setupApp() {
   log.getRange('A2:A').setNumberFormat('yyyy-mm-dd hh:mm:ss');
 
   // إنشاء مدير النظام الافتراضي
-  if (users.getLastRow() < 2) {
+  if (findRow_(users, 'admin', false) < 0) {
     createUser_({ username: 'admin', password: 'Admin@123', fullName: 'مدير النظام', email: '', role: 'admin', active: true });
   }
 
@@ -135,7 +136,10 @@ function formatUsers_(sh) {
   sh.hideColumns(2, 2); // إخفاء كلمة المرور والملح
   sh.getRange('F2:F').setDataValidation(SpreadsheetApp.newDataValidation()
     .requireValueInList(ROLES, true).setAllowInvalid(false).build());
-  sh.getRange('G2:G' + APP.DATA_ROWS).insertCheckboxes();
+  // مسح أي قيم مربعات اختيار في الصفوف الفارغة (من إصدار سابق) ثم تطبيق تحقق المربع فقط
+  const g = sh.getRange(2, 1, APP.DATA_ROWS - 1, 7).getValues();
+  g.forEach((r, i) => { if (!r[0] && r[6] !== '') sh.getRange(i + 2, 7).clearContent(); });
+  sh.getRange('G2:G').setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
   sh.getRange('H2:H').setNumberFormat('yyyy-mm-dd hh:mm');
   protectWarning_(sh, 'بيانات المستخدمين - يفضل التعديل من التطبيق');
 }
@@ -192,7 +196,7 @@ function statusRules_(sh, statusA1, progressA1) {
 }
 
 function seedLists_(sh) {
-  if (sh.getLastRow() > 1) return;
+  if (lastDataRow_(sh) > 1) return;
   const cats = ['موازنة', 'حسابات عامة', 'خزينة', 'مراجعة داخلية', 'ضرائب', 'مشتريات', 'تحول رقمي', 'أخرى'];
   const roles = ['admin', 'editor', 'viewer'];
   const stats = ['لم تبدأ', 'قيد التنفيذ', 'متأخرة', 'مكتملة'];
@@ -348,7 +352,7 @@ function upsertTask_(t, byName) {
     const old = sh.getRange(row, 11, 1, 2).getValues()[0];
     createdBy = old[0]; createdAt = old[1];
   } else {
-    row = sh.getLastRow() + 1;
+    row = lastDataRow_(sh) + 1;
     t.id = nextId_(sh, 'TSK');
   }
   const r = row;
@@ -372,7 +376,7 @@ function upsertTask_(t, byName) {
 function readTasks_() {
   const sh = sheet_(SH.TASKS);
   SpreadsheetApp.flush();
-  const last = sh.getLastRow();
+  const last = lastDataRow_(sh);
   if (last < 2) return [];
   return sh.getRange(2, 1, last - 1, SCHEMA.TASKS.length).getValues().filter(r => r[0]).map(r => ({
     id: r[0], name: r[1], start: fmtDate_(r[2]), end: fmtDate_(r[3]), duration: num_(r[4]),
@@ -410,7 +414,7 @@ function upsertProject_(p, byName) {
     const old = sh.getRange(row, 12, 1, 2).getValues()[0];
     createdBy = old[0]; createdAt = old[1];
   } else {
-    row = sh.getLastRow() + 1;
+    row = lastDataRow_(sh) + 1;
     p.id = nextId_(sh, 'PRJ');
   }
   const r = row;
@@ -435,7 +439,7 @@ function upsertProject_(p, byName) {
 function readProjects_() {
   const sh = sheet_(SH.PROJECTS);
   SpreadsheetApp.flush();
-  const last = sh.getLastRow();
+  const last = lastDataRow_(sh);
   if (last < 2) return [];
   return sh.getRange(2, 1, last - 1, SCHEMA.PROJECTS.length).getValues().filter(r => r[0]).map(r => ({
     id: r[0], name: r[1], category: r[2], cost: Number(r[3] || 0), start: fmtDate_(r[4]), end: fmtDate_(r[5]),
@@ -446,7 +450,7 @@ function readProjects_() {
 
 function readCategories_() {
   const sh = sheet_(SH.LISTS);
-  const last = sh.getLastRow();
+  const last = lastDataRow_(sh);
   if (last < 2) return [];
   return sh.getRange(2, 1, last - 1, 1).getValues().map(r => r[0]).filter(String);
 }
@@ -487,12 +491,13 @@ function createUser_(u) {
   if (!/^[a-z0-9._-]{3,30}$/.test(username)) throw new Error('اسم المستخدم: 3-30 حرفًا إنجليزيًا أو أرقامًا بدون مسافات');
   checkPassword_(u.password);
   const salt = Utilities.getUuid();
-  sheet_(SH.USERS).appendRow([username, hash_(u.password, salt), salt, safe_(u.fullName), safe_(u.email), u.role || 'viewer', u.active !== false, '']);
+  const sh = sheet_(SH.USERS);
+  sh.getRange(lastDataRow_(sh) + 1, 1, 1, 8).setValues([[username, hash_(u.password, salt), salt, safe_(u.fullName), safe_(u.email), u.role || 'viewer', u.active !== false, '']]);
 }
 
 function readUsers_() {
   const sh = sheet_(SH.USERS);
-  const last = sh.getLastRow();
+  const last = lastDataRow_(sh);
   if (last < 2) return [];
   return sh.getRange(2, 1, last - 1, 8).getValues().filter(r => r[0]).map(r => ({
     username: r[0], fullName: r[3], email: r[4], role: r[5], active: r[6] === true, lastLogin: fmtDateTime_(r[7])
@@ -658,7 +663,7 @@ function sheet_(name) {
 }
 
 function findRow_(sh, id, mustExist) {
-  const last = sh.getLastRow();
+  const last = lastDataRow_(sh);
   if (last >= 2) {
     const ids = sh.getRange(2, 1, last - 1, 1).getValues();
     for (let i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(id)) return i + 2;
@@ -667,8 +672,32 @@ function findRow_(sh, id, mustExist) {
   return -1;
 }
 
+/** آخر صف فيه قيمة في العمود A (لا يتأثر بالتنسيقات أو مربعات الاختيار) */
+function lastDataRow_(sh) {
+  const max = sh.getLastRow();
+  if (max < 2) return max;
+  const col = sh.getRange(1, 1, max, 1).getValues();
+  for (let i = col.length - 1; i >= 0; i--) if (col[i][0] !== '') return i + 1;
+  return 0;
+}
+
+/** إعادة تعيين حساب admin (عند نسيان كلمة المرور أو تعذر الدخول) */
+function resetAdmin() {
+  const sh = sheet_(SH.USERS);
+  const row = findRow_(sh, 'admin', false);
+  if (row < 0) {
+    createUser_({ username: 'admin', password: 'Admin@123', fullName: 'مدير النظام', email: '', role: 'admin', active: true });
+  } else {
+    const salt = Utilities.getUuid();
+    sh.getRange(row, 2, 1, 2).setValues([[hash_('Admin@123', salt), salt]]);
+    sh.getRange(row, 6, 1, 2).setValues([['admin', true]]);
+  }
+  CacheService.getScriptCache().remove('att_admin');
+  uiAlert_('تمت إعادة تعيين حساب admin ✅\nكلمة المرور: Admin@123');
+}
+
 function nextId_(sh, prefix) {
-  const last = sh.getLastRow();
+  const last = lastDataRow_(sh);
   let max = 0;
   if (last >= 2) sh.getRange(2, 1, last - 1, 1).getValues().forEach(r => {
     const n = Number(String(r[0]).replace(prefix + '-', ''));

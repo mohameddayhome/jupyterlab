@@ -52,7 +52,7 @@ function api(fn, ...args) {
       .withSuccessHandler(r => { busy(false); resolve(r); })
       .withFailureHandler(err => {
         busy(false);
-        const msg = (err && err.message) || String(err);
+        const msg = ((err && err.message) || String(err)).replace(/^(Exception|Error):\s*/, '');
         if (msg.indexOf('SESSION_EXPIRED') >= 0) { endSession(); toast('انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى', 'error'); }
         reject(new Error(msg));
       })[fn](...args);

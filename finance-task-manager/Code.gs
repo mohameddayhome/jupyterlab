@@ -20,15 +20,17 @@ const SH = {
   LOG: 'سجل_النشاط',
   REPORT: 'تقرير_الإنجاز',
   SUBTASKS: 'المهام_الفرعية',
-  PHASES: 'مراحل_المشروعات'
+  PHASES: 'مراحل_المشروعات',
+  EMPLOYEES: 'الموظفون'
 };
 
 const SCHEMA = {
   USERS: ['اسم المستخدم', 'كلمة المرور (مشفرة)', 'الملح', 'الاسم الكامل', 'البريد الإلكتروني', 'الدور', 'نشط', 'آخر دخول'],
-  TASKS: ['المعرف', 'المهمة', 'تاريخ البداية', 'تاريخ النهاية', 'الفترة بالأيام', 'المكلف بالمهمة', 'المتبقي (يوم)', 'نسبة الإنجاز', 'الحالة', 'ملاحظات', 'أنشئ بواسطة', 'تاريخ الإنشاء'],
-  PROJECTS: ['المعرف', 'اسم المشروع', 'تبويب المشروع', 'التكلفة التقديرية', 'تاريخ البدء', 'تاريخ الانتهاء', 'المدة الكلية (يوم)', 'الفترة المتبقية (يوم)', 'الموظف المسئول', 'نسبة الإنجاز', 'الحالة', 'أنشئ بواسطة', 'تاريخ الإنشاء'],
-  SUBTASKS: ['المعرف', 'معرف المهمة', 'المهمة الفرعية', 'الوزن النسبي', 'تاريخ البداية', 'تاريخ النهاية', 'المكلف', 'نسبة الإنجاز', 'الحالة', 'الترتيب', 'ملاحظات'],
-  PHASES: ['المعرف', 'معرف المشروع', 'اسم المرحلة', 'الوزن النسبي', 'تاريخ البدء', 'تاريخ الانتهاء', 'المسئول', 'نسبة الإنجاز', 'الحالة', 'الترتيب', 'التكلفة التقديرية'],
+  TASKS: ['المعرف', 'المهمة', 'تاريخ البداية', 'تاريخ النهاية', 'الفترة بالأيام', 'المكلف بالمهمة', 'المتبقي (يوم)', 'نسبة الإنجاز', 'الحالة', 'ملاحظات', 'أنشئ بواسطة', 'تاريخ الإنشاء', 'تاريخ الإنجاز الفعلي', 'المدة الفعلية (يوم)', 'الفرق عن المقدر (يوم)'],
+  PROJECTS: ['المعرف', 'اسم المشروع', 'تبويب المشروع', 'التكلفة التقديرية', 'تاريخ البدء', 'تاريخ الانتهاء', 'المدة الكلية (يوم)', 'الفترة المتبقية (يوم)', 'الموظف المسئول', 'نسبة الإنجاز', 'الحالة', 'أنشئ بواسطة', 'تاريخ الإنشاء', 'تاريخ الإنجاز الفعلي', 'المدة الفعلية (يوم)', 'الفرق عن المقدر (يوم)'],
+  SUBTASKS: ['المعرف', 'معرف المهمة', 'المهمة الفرعية', 'الوزن النسبي', 'تاريخ البداية', 'تاريخ النهاية', 'المكلف', 'نسبة الإنجاز', 'الحالة', 'الترتيب', 'ملاحظات', 'تاريخ الإنجاز الفعلي'],
+  PHASES: ['المعرف', 'معرف المشروع', 'اسم المرحلة', 'الوزن النسبي', 'تاريخ البدء', 'تاريخ الانتهاء', 'المسئول', 'نسبة الإنجاز', 'الحالة', 'الترتيب', 'التكلفة التقديرية', 'تاريخ الإنجاز الفعلي'],
+  EMPLOYEES: ['الكود', 'اسم الموظف', 'الوظيفة', 'القسم', 'البريد الإلكتروني', 'الهاتف', 'نشط'],
   LISTS: ['تبويب المشروعات', 'الأدوار', 'الحالات'],
   LOG: ['التاريخ', 'اسم المستخدم', 'الحدث', 'التفاصيل']
 };
@@ -93,14 +95,16 @@ function setupApp() {
   const subtasks = ensureSheet_(ss, SH.SUBTASKS, SCHEMA.SUBTASKS);
   const phases = ensureSheet_(ss, SH.PHASES, SCHEMA.PHASES);
   const log = ensureSheet_(ss, SH.LOG, SCHEMA.LOG);
+  const emps = ensureSheet_(ss, SH.EMPLOYEES, SCHEMA.EMPLOYEES);
   if (!ss.getSheetByName(SH.REPORT)) ss.insertSheet(SH.REPORT).setRightToLeft(true);
 
   seedLists_(lists);
   formatUsers_(users);
-  formatTasks_(tasks, users);
-  formatProjects_(projects, users, lists);
-  formatChildren_(subtasks, users, false);
-  formatChildren_(phases, users, true);
+  formatEmployees_(emps);
+  formatTasks_(tasks, emps);
+  formatProjects_(projects, emps, lists);
+  formatChildren_(subtasks, emps, false);
+  formatChildren_(phases, emps, true);
   formatSheet_(lists, [200, 140, 140]);
   formatSheet_(log, [160, 140, 160, 360]);
   log.getRange('A2:A').setNumberFormat('yyyy-mm-dd hh:mm:ss');
@@ -108,6 +112,12 @@ function setupApp() {
   // إنشاء مدير النظام الافتراضي
   if (findRow_(users, 'admin', false) < 0) {
     createUser_({ username: 'admin', password: 'Admin@123', fullName: 'مدير النظام', email: '', role: 'admin', active: true });
+  }
+
+  // تكويد الموظفين مبدئيًا من المستخدمين الحاليين
+  if (lastDataRow_(emps) < 2) {
+    const names = readUsers_().filter(u => u.active).map(u => u.fullName).filter(String);
+    if (names.length) emps.getRange(2, 1, names.length, 7).setValues(names.map((n, i) => ['EMP-' + ('000' + (i + 1)).slice(-3), n, '', 'الإدارة المالية', '', '', true]));
   }
 
   // حذف الورقة الافتراضية الفارغة
@@ -123,6 +133,7 @@ function setupApp() {
 
 function ensureSheet_(ss, name, headers) {
   const sh = ss.getSheetByName(name) || ss.insertSheet(name);
+  cols_(sh, headers.length);
   sh.getRange(1, 1, 1, headers.length).setValues([headers]);
   return sh;
 }
@@ -145,6 +156,27 @@ function formatSheet_(sh, widths) {
   sh.getRange(2, 1, rows - 1, n).setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle');
 }
 
+/** التأكد من وجود عدد كافٍ من الأعمدة (للترقية من إصدار سابق) */
+function cols_(sh, n) {
+  if (sh.getMaxColumns() < n) sh.insertColumnsAfter(sh.getMaxColumns(), n - sh.getMaxColumns());
+  return sh;
+}
+
+function formatEmployees_(sh) {
+  formatSheet_(sh, [100, 220, 180, 180, 220, 130, 70]);
+  sh.getRange('G2:G').setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+  sh.getRange('A2:A').setFontColor('#605E5C').setHorizontalAlignment('center');
+  sh.getRange('B2:B').setFontColor('#0078D4').setFontWeight('bold');
+}
+
+function varianceRules_(sh, a1) {
+  const r = sh.getRange(a1);
+  return [
+    SpreadsheetApp.newConditionalFormatRule().whenNumberGreaterThan(0).setBackground('#FDE7E9').setFontColor('#A4262C').setBold(true).setRanges([r]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenNumberLessThanOrEqualTo(0).setBackground('#DFF6DD').setFontColor('#107C10').setBold(true).setRanges([r]).build()
+  ];
+}
+
 function formatUsers_(sh) {
   formatSheet_(sh, [140, 120, 120, 200, 220, 110, 70, 160]);
   sh.hideColumns(2, 2); // إخفاء كلمة المرور والملح
@@ -158,12 +190,14 @@ function formatUsers_(sh) {
   protectWarning_(sh, 'بيانات المستخدمين - يفضل التعديل من التطبيق');
 }
 
-function formatTasks_(sh, users) {
-  formatSheet_(sh, [95, 300, 110, 110, 95, 170, 95, 95, 110, 250, 140, 140]);
+function formatTasks_(sh, emps) {
+  formatSheet_(sh, [95, 300, 110, 110, 95, 170, 95, 95, 110, 250, 140, 140, 120, 100, 110]);
   const dv = () => SpreadsheetApp.newDataValidation();
   sh.getRange('C2:D').setDataValidation(dv().requireDate().setAllowInvalid(false).setHelpText('أدخل تاريخًا صحيحًا').build());
   sh.getRange('H2:H').setDataValidation(dv().requireNumberBetween(0, 1).setAllowInvalid(false).setHelpText('من 0% إلى 100%').build());
-  sh.getRange('F2:F').setDataValidation(dv().requireValueInRange(users.getRange('D2:D'), true).setAllowInvalid(true).build());
+  sh.getRange('F2:F').setDataValidation(dv().requireValueInRange(emps.getRange('B2:B'), true).setAllowInvalid(true).build());
+  sh.getRange('M2:M').setDataValidation(dv().requireDate().setAllowInvalid(false).build()).setNumberFormat('yyyy-mm-dd');
+  sh.getRange('N2:O').setNumberFormat('0').setHorizontalAlignment('center');
   sh.getRange('C2:D').setNumberFormat('yyyy-mm-dd');
   sh.getRange('E2:E').setNumberFormat('0');
   sh.getRange('G2:G').setNumberFormat('0');
@@ -172,16 +206,18 @@ function formatTasks_(sh, users) {
   sh.getRange('A2:A').setFontColor('#605E5C');
   sh.getRange('B2:B').setFontColor('#0078D4').setFontWeight('bold');
   sh.getRange('C2:I').setHorizontalAlignment('center');
-  sh.setConditionalFormatRules(statusRules_(sh, 'I2:I', 'H2:H'));
+  sh.setConditionalFormatRules(statusRules_(sh, 'I2:I', 'H2:H').concat(varianceRules_(sh, 'O2:O')));
 }
 
-function formatProjects_(sh, users, lists) {
-  formatSheet_(sh, [95, 280, 150, 140, 110, 110, 100, 110, 170, 95, 110, 140, 140]);
+function formatProjects_(sh, emps, lists) {
+  formatSheet_(sh, [95, 280, 150, 140, 110, 110, 100, 110, 170, 95, 110, 140, 140, 120, 100, 110]);
   const dv = () => SpreadsheetApp.newDataValidation();
   sh.getRange('C2:C').setDataValidation(dv().requireValueInRange(lists.getRange('A2:A'), true).setAllowInvalid(false).build());
   sh.getRange('D2:D').setDataValidation(dv().requireNumberGreaterThanOrEqualTo(0).setAllowInvalid(false).build());
   sh.getRange('E2:F').setDataValidation(dv().requireDate().setAllowInvalid(false).build());
-  sh.getRange('I2:I').setDataValidation(dv().requireValueInRange(users.getRange('D2:D'), true).setAllowInvalid(true).build());
+  sh.getRange('I2:I').setDataValidation(dv().requireValueInRange(emps.getRange('B2:B'), true).setAllowInvalid(true).build());
+  sh.getRange('N2:N').setDataValidation(dv().requireDate().setAllowInvalid(false).build()).setNumberFormat('yyyy-mm-dd');
+  sh.getRange('O2:P').setNumberFormat('0').setHorizontalAlignment('center');
   sh.getRange('J2:J').setDataValidation(dv().requireNumberBetween(0, 1).setAllowInvalid(false).build());
   sh.getRange('D2:D').setNumberFormat('#,##0.00');
   sh.getRange('E2:F').setNumberFormat('yyyy-mm-dd');
@@ -191,15 +227,16 @@ function formatProjects_(sh, users, lists) {
   sh.getRange('A2:A').setFontColor('#605E5C');
   sh.getRange('B2:B').setFontColor('#0078D4').setFontWeight('bold');
   sh.getRange('E2:K').setHorizontalAlignment('center');
-  sh.setConditionalFormatRules(statusRules_(sh, 'K2:K', 'J2:J'));
+  sh.setConditionalFormatRules(statusRules_(sh, 'K2:K', 'J2:J').concat(varianceRules_(sh, 'P2:P')));
 }
 
-function formatChildren_(sh, users, isPhase) {
-  formatSheet_(sh, [100, 100, 280, 95, 110, 110, 170, 95, 110, 70, isPhase ? 140 : 250]);
+function formatChildren_(sh, emps, isPhase) {
+  formatSheet_(sh, [100, 100, 280, 95, 110, 110, 170, 95, 110, 70, isPhase ? 140 : 250, 120]);
   const dv = () => SpreadsheetApp.newDataValidation();
   sh.getRange('D2:D').setDataValidation(dv().requireNumberBetween(0, 1).setAllowInvalid(false).setHelpText('الوزن من 0% إلى 100%').build());
   sh.getRange('E2:F').setDataValidation(dv().requireDate().setAllowInvalid(false).build());
-  sh.getRange('G2:G').setDataValidation(dv().requireValueInRange(users.getRange('D2:D'), true).setAllowInvalid(true).build());
+  sh.getRange('G2:G').setDataValidation(dv().requireValueInRange(emps.getRange('B2:B'), true).setAllowInvalid(true).build());
+  sh.getRange('L2:L').setNumberFormat('yyyy-mm-dd').setHorizontalAlignment('center');
   sh.getRange('H2:H').setDataValidation(dv().requireNumberBetween(0, 1).setAllowInvalid(false).build());
   sh.getRange('D2:D').setNumberFormat('0%');
   sh.getRange('H2:H').setNumberFormat('0%');
@@ -365,7 +402,8 @@ function getBootstrap(token) {
     projects: readProjects_(),
     subtasks: readChildren_('tasks'),
     phases: readChildren_('projects'),
-    people: readUsers_().filter(u => u.active).map(u => u.fullName),
+    employees: readEmployees_(),
+    people: peopleNames_(),
     categories: readCategories_(),
     sheetUrl: getSS_().getUrl(),
     today: fmtDate_(today_())
@@ -403,12 +441,12 @@ function deleteTask(token, id) {
 function upsertTask_(t, byName) {
   if (!t.name || !String(t.name).trim()) throw new Error('اسم المهمة مطلوب');
   checkDates_(t.start, t.end);
-  const sh = sheet_(SH.TASKS);
+  const sh = cols_(sheet_(SH.TASKS), SCHEMA.TASKS.length);
   let row = t.id ? findRow_(sh, t.id, false) : -1;
-  let createdBy = byName, createdAt = new Date();
+  let createdBy = byName, createdAt = new Date(), oldActual = '';
   if (row > 0) {
-    const old = sh.getRange(row, 11, 1, 2).getValues()[0];
-    createdBy = old[0]; createdAt = old[1];
+    const old = sh.getRange(row, 11, 1, 3).getValues()[0];
+    createdBy = old[0]; createdAt = old[1]; oldActual = old[2];
   } else {
     row = lastDataRow_(sh) + 1;
     t.id = nextId_(sh, 'TSK');
@@ -426,20 +464,23 @@ function upsertTask_(t, byName) {
     `=IF(B${r}="","",IF(N(H${r})>=1,"مكتملة",IF(TODAY()<C${r},"لم تبدأ",IF(TODAY()>D${r},"متأخرة","قيد التنفيذ"))))`,
     safe_(t.notes),
     createdBy,
-    createdAt
+    createdAt,
+    actualDate_(t.progress, t.actualEnd, oldActual, t.start),
+    `=IF(AND(ISNUMBER(C${r}),ISNUMBER(M${r})),M${r}-C${r}+1,"")`,
+    `=IF(AND(ISNUMBER(N${r}),ISNUMBER(E${r})),N${r}-E${r},"")`
   ]]);
   return t.id;
 }
 
 function readTasks_() {
-  const sh = sheet_(SH.TASKS);
+  const sh = cols_(sheet_(SH.TASKS), SCHEMA.TASKS.length);
   SpreadsheetApp.flush();
   const last = lastDataRow_(sh);
   if (last < 2) return [];
-  return sh.getRange(2, 1, last - 1, SCHEMA.TASKS.length).getValues().filter(r => r[0]).map(r => ({
+  return sh.getRange(2, 1, last - 1, SCHEMA.TASKS.length).getValues().filter(r => r[0]).map(r => withActual_({
     id: r[0], name: r[1], start: fmtDate_(r[2]), end: fmtDate_(r[3]), duration: num_(r[4]),
     assignee: r[5], remaining: num_(r[6]), progress: Math.round(Number(r[7] || 0) * 100),
-    status: r[8], notes: r[9], createdBy: r[10], createdAt: fmtDateTime_(r[11])
+    status: r[8], notes: r[9], createdBy: r[10], createdAt: fmtDateTime_(r[11]), actualEnd: fmtDate_(r[12])
   }));
 }
 
@@ -475,12 +516,12 @@ function upsertProject_(p, byName) {
   if (!p.name || !String(p.name).trim()) throw new Error('اسم المشروع مطلوب');
   if (Number(p.cost) < 0) throw new Error('التكلفة التقديرية لا يمكن أن تكون سالبة');
   checkDates_(p.start, p.end);
-  const sh = sheet_(SH.PROJECTS);
+  const sh = cols_(sheet_(SH.PROJECTS), SCHEMA.PROJECTS.length);
   let row = p.id ? findRow_(sh, p.id, false) : -1;
-  let createdBy = byName, createdAt = new Date();
+  let createdBy = byName, createdAt = new Date(), oldActual = '';
   if (row > 0) {
-    const old = sh.getRange(row, 12, 1, 2).getValues()[0];
-    createdBy = old[0]; createdAt = old[1];
+    const old = sh.getRange(row, 12, 1, 3).getValues()[0];
+    createdBy = old[0]; createdAt = old[1]; oldActual = old[2];
   } else {
     row = lastDataRow_(sh) + 1;
     p.id = nextId_(sh, 'PRJ');
@@ -499,20 +540,23 @@ function upsertProject_(p, byName) {
     clampPct_(p.progress) / 100,
     `=IF(B${r}="","",IF(N(J${r})>=1,"مكتملة",IF(TODAY()<E${r},"لم تبدأ",IF(TODAY()>F${r},"متأخرة","قيد التنفيذ"))))`,
     createdBy,
-    createdAt
+    createdAt,
+    actualDate_(p.progress, p.actualEnd, oldActual, p.start),
+    `=IF(AND(ISNUMBER(E${r}),ISNUMBER(N${r})),N${r}-E${r}+1,"")`,
+    `=IF(AND(ISNUMBER(O${r}),ISNUMBER(G${r})),O${r}-G${r},"")`
   ]]);
   return p.id;
 }
 
 function readProjects_() {
-  const sh = sheet_(SH.PROJECTS);
+  const sh = cols_(sheet_(SH.PROJECTS), SCHEMA.PROJECTS.length);
   SpreadsheetApp.flush();
   const last = lastDataRow_(sh);
   if (last < 2) return [];
-  return sh.getRange(2, 1, last - 1, SCHEMA.PROJECTS.length).getValues().filter(r => r[0]).map(r => ({
+  return sh.getRange(2, 1, last - 1, SCHEMA.PROJECTS.length).getValues().filter(r => r[0]).map(r => withActual_({
     id: r[0], name: r[1], category: r[2], cost: Number(r[3] || 0), start: fmtDate_(r[4]), end: fmtDate_(r[5]),
     duration: num_(r[6]), remaining: num_(r[7]), responsible: r[8], progress: Math.round(Number(r[9] || 0) * 100),
-    status: r[10], createdBy: r[11], createdAt: fmtDateTime_(r[12])
+    status: r[10], createdBy: r[11], createdAt: fmtDateTime_(r[12]), actualEnd: fmtDate_(r[13])
   }));
 }
 
@@ -541,16 +585,17 @@ function validateChildren_(type, parent, kids) {
     const ks = k.start ? parseDate_(k.start) : null, ke = k.end ? parseDate_(k.end) : null;
     if (ks && ke && ke < ks) throw new Error(cfg.one + ' "' + nm + '": تاريخ النهاية قبل تاريخ البداية');
     if ((ks && ks < ps) || (ke && ke > pe)) throw new Error(cfg.one + ' "' + nm + '": التواريخ يجب أن تقع داخل فترة ' + cfg.parent);
+    if (k.actualEnd && ks && parseDate_(k.actualEnd) < ks) throw new Error(cfg.one + ' "' + nm + '": تاريخ الإنجاز الفعلي قبل تاريخ البداية');
   });
-  if (Math.abs(sum - 100) > 0.01) throw new Error('مجموع أوزان ' + cfg.many + ' يجب أن يساوي 100% (المجموع الحالي ' + round2_(sum) + '%)');
+  if (Math.abs(sum - 100) > 0.05) throw new Error('مجموع أوزان ' + cfg.many + ' يجب أن يساوي 100% (المجموع الحالي ' + round2_(sum) + '%)');
   return Math.round(kids.reduce((s, k) => s + Number(k.weight) * Number(k.progress), 0) / 100);
 }
 
 /** استبدال العناصر الفرعية لأب معين، مع الحفاظ على معرفاتها */
 function replaceChildren_(type, parentId, kids) {
   const cfg = CHILD[type];
-  const sh = sheet_(cfg.sheet);
   const n = SCHEMA[cfg.schema].length;
+  const sh = cols_(sheet_(cfg.sheet), n);
   const last = lastDataRow_(sh);
   const all = last >= 2 ? sh.getRange(2, 1, last - 1, n).getValues().filter(r => r[0]) : [];
   let max = 0;
@@ -561,7 +606,8 @@ function replaceChildren_(type, parentId, kids) {
   (kids || []).forEach((k, i) => {
     const id = k.id && mine.has(String(k.id)) ? k.id : cfg.prefix + '-' + ('00000' + (++max)).slice(-5);
     rows.push([id, parentId, safe_(k.name), Number(k.weight) / 100, parseDate_(k.start), parseDate_(k.end),
-      safe_(k.owner), clampPct_(k.progress) / 100, '', i + 1, cfg.extra === 'cost' ? Number(k.extra || 0) : safe_(k.extra)]);
+      safe_(k.owner), clampPct_(k.progress) / 100, '', i + 1, cfg.extra === 'cost' ? Number(k.extra || 0) : safe_(k.extra),
+      actualDate_(k.progress, k.actualEnd, '', '')]);
   });
   rows.sort((a, b) => String(a[1]).localeCompare(String(b[1])) || Number(a[9]) - Number(b[9]));
   rows.forEach((r, i) => { r[8] = childStatusF_(i + 2); });
@@ -577,19 +623,140 @@ function childStatusF_(r) {
 
 function readChildren_(type) {
   const cfg = CHILD[type];
-  const sh = sheet_(cfg.sheet);
-  SpreadsheetApp.flush();
   const n = SCHEMA[cfg.schema].length;
+  const sh = cols_(sheet_(cfg.sheet), n);
+  SpreadsheetApp.flush();
   const last = lastDataRow_(sh);
   if (last < 2) return [];
   return sh.getRange(2, 1, last - 1, n).getValues().filter(r => r[0]).map(r => ({
     id: r[0], parentId: r[1], name: r[2], weight: round2_(Number(r[3] || 0) * 100),
     start: fmtDate_(r[4]), end: fmtDate_(r[5]), owner: r[6], progress: Math.round(Number(r[7] || 0) * 100),
-    status: r[8], order: Number(r[9] || 0), extra: cfg.extra === 'cost' ? Number(r[10] || 0) : r[10]
+    status: r[8], order: Number(r[9] || 0), extra: cfg.extra === 'cost' ? Number(r[10] || 0) : r[10],
+    actualEnd: fmtDate_(r[11])
   }));
 }
 
 function round2_(n) { return Math.round(n * 100) / 100; }
+
+/* ===================== تاريخ الإنجاز الفعلي ===================== */
+/** يُسجَّل تاريخ الإنجاز تلقائيًا عند بلوغ 100%، ويُلغى إذا قلّت النسبة عن 100% */
+function actualDate_(progress, given, old, start) {
+  if (clampPct_(progress) < 100) return '';
+  const d = given ? parseDate_(given) : (old instanceof Date ? old : today_());
+  if (start && d < parseDate_(start)) throw new Error('تاريخ الإنجاز الفعلي لا يمكن أن يكون قبل تاريخ البداية');
+  if (d > today_()) throw new Error('تاريخ الإنجاز الفعلي لا يمكن أن يكون في المستقبل');
+  return d;
+}
+
+/** المدة الفعلية والفرق عن المقدر (موجب = تأخير، سالب = إنجاز قبل الموعد) */
+function withActual_(o) {
+  if (o.actualEnd && o.start && o.end) {
+    const s = parseDate_(o.start), e = parseDate_(o.end), a = parseDate_(o.actualEnd);
+    o.actualDuration = Math.round((a - s) / 864e5) + 1;
+    o.variance = Math.round((a - e) / 864e5);
+  } else { o.actualDuration = ''; o.variance = ''; }
+  return o;
+}
+
+/* ===================== تعديل الاسم ونسخ المهمة/المشروع ===================== */
+function renameItem(token, type, id, name) {
+  const u = requireRole_(token, ['admin', 'editor']);
+  name = String(name || '').trim();
+  if (!name) throw new Error('الاسم مطلوب');
+  withLock_(() => {
+    const sh = sheet_(type === 'tasks' ? SH.TASKS : SH.PROJECTS);
+    sh.getRange(findRow_(sh, id, true), 2).setValue(safe_(name));
+  });
+  log_(u.username, 'تعديل اسم', id + ' ← ' + name);
+  return type === 'tasks' ? readTasks_() : readProjects_();
+}
+
+/** نسخ مهمة أو مشروع مع عناصره الفرعية، وإزاحة كل التواريخ بنفس الفرق (مفيد للمهام الشهرية) */
+function copyItem(token, type, id, opts) {
+  const u = requireRole_(token, ['admin', 'editor']);
+  opts = opts || {};
+  const isTask = type === 'tasks';
+  const src = (isTask ? readTasks_() : readProjects_()).find(x => String(x.id) === String(id));
+  if (!src) throw new Error('السجل غير موجود');
+  const newStart = parseDate_(opts.start || src.start);
+  const off = Math.round((newStart - parseDate_(src.start)) / 864e5);
+  const shift = d => d ? fmtDate_(new Date(parseDate_(d).getFullYear(), parseDate_(d).getMonth(), parseDate_(d).getDate() + off)) : '';
+  const copy = Object.assign({}, src, {
+    id: '', name: String(opts.name || '').trim() || src.name + ' (نسخة)',
+    start: shift(src.start), end: shift(src.end), progress: 0, actualEnd: ''
+  });
+  const kids = opts.withSubs === false ? [] : readChildren_(type).filter(k => String(k.parentId) === String(id))
+    .sort((a, b) => a.order - b.order)
+    .map(k => ({ name: k.name, weight: k.weight, owner: k.owner, start: shift(k.start), end: shift(k.end), progress: 0, extra: k.extra, actualEnd: '' }));
+  const newId = withLock_(() => isTask ? saveTaskFull_(copy, kids, u.fullName) : saveProjectFull_(copy, kids, u.fullName));
+  log_(u.username, isTask ? 'نسخ مهمة' : 'نسخ مشروع', id + ' → ' + newId);
+  return { id: newId, list: isTask ? readTasks_() : readProjects_(), subs: readChildren_(type) };
+}
+
+/* ===================== تكويد الموظفين ===================== */
+function readEmployees_() {
+  const ss = getSS_();
+  const sh = ss.getSheetByName(SH.EMPLOYEES);
+  if (!sh) return [];
+  const last = lastDataRow_(sh);
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, 7).getValues().filter(r => r[0] && r[1]).map(r => ({
+    code: r[0], name: r[1], title: r[2], dept: r[3], email: r[4], phone: String(r[5] || ''), active: r[6] === true
+  }));
+}
+
+/** أسماء من يمكن تكليفهم: الموظفون النشطون، وإن لم يوجد موظفون فالمستخدمون */
+function peopleNames_() {
+  const emps = readEmployees_().filter(e => e.active).map(e => e.name);
+  return emps.length ? emps : readUsers_().filter(u => u.active).map(u => u.fullName);
+}
+
+function saveEmployee(token, e) {
+  const u = requireRole_(token, ['admin', 'editor']);
+  const name = String(e.name || '').trim();
+  if (!name) throw new Error('اسم الموظف مطلوب');
+  let renamed = null;
+  withLock_(() => {
+    const sh = sheet_(SH.EMPLOYEES);
+    const list = readEmployees_();
+    let code = String(e.code || '').trim().toUpperCase();
+    if (e.isNew) {
+      if (!code) {
+        let max = 0;
+        list.forEach(x => { const m = Number(String(x.code).replace(/\D/g, '')); if (m > max) max = m; });
+        code = 'EMP-' + ('000' + (max + 1)).slice(-3);
+      }
+      if (list.some(x => String(x.code).toUpperCase() === code)) throw new Error('كود الموظف مستخدم بالفعل');
+    }
+    if (list.some(x => x.name === name && String(x.code).toUpperCase() !== code)) throw new Error('يوجد موظف آخر بنفس الاسم');
+    const values = [[code, safe_(name), safe_(e.title), safe_(e.dept), safe_(e.email), safe_(e.phone), e.active !== false]];
+    if (e.isNew) {
+      sh.getRange(lastDataRow_(sh) + 1, 1, 1, 7).setValues(values);
+    } else {
+      const row = findRow_(sh, code, true);
+      const oldName = sh.getRange(row, 2).getValue();
+      sh.getRange(row, 1, 1, 7).setValues(values);
+      if (oldName && oldName !== name) { renameOwner_(oldName, name); renamed = oldName; }
+    }
+  });
+  log_(u.username, e.isNew ? 'إضافة موظف' : 'تعديل موظف', name + (renamed ? ' (كان: ' + renamed + ')' : ''));
+  return getBootstrap(token);
+}
+
+/** عند تغيير اسم الموظف: تحديث اسمه في كل المهام والمشروعات والعناصر الفرعية */
+function renameOwner_(oldName, newName) {
+  [[SH.TASKS, 6], [SH.PROJECTS, 9], [SH.SUBTASKS, 7], [SH.PHASES, 7]].forEach(([name, col]) => {
+    const sh = getSS_().getSheetByName(name);
+    if (!sh) return;
+    const last = lastDataRow_(sh);
+    if (last < 2) return;
+    const rng = sh.getRange(2, col, last - 1, 1);
+    const vals = rng.getValues();
+    let changed = false;
+    vals.forEach(r => { if (r[0] === oldName) { r[0] = newName; changed = true; } });
+    if (changed) rng.setValues(vals);
+  });
+}
 
 /* ===================== إدارة المستخدمين (مدير النظام) ===================== */
 function listUsers(token) {

@@ -102,7 +102,7 @@ const PAGE_ACTIONS = {
 const ENTITY_PAGE = { Customers: 'customers', Transactions: 'transactions', CustomerGroups: 'groups', FollowUps: 'followup', Users: 'users', Currencies: 'currencies', Adjustments: 'adjustments' };
 
 /** Must match CLIENT_VERSION in Script.html — a mismatch means Code.gs was not updated/deployed. */
-const APP_VERSION = '25';
+const APP_VERSION = '26';
 function getVersion() { return APP_VERSION; }
 /** Public branding for the sign-in screen (no login needed, nothing sensitive). */
 function getBranding() {
@@ -2414,10 +2414,11 @@ function reportPaidInvoices(token, f) {
 }
 
 /**
- * Invoice delivery performance — compares, for each posted invoice of the period:
- *   invoice date → delivery date (days to deliver, against the target days) → due date → expected / actual payment date.
- * Statuses: onTime (delivered within target), lateDlv (delivered after target), pending (not delivered, still within target),
- *           overdueDlv (not delivered, past target). "afterDue" = delivered (or still undelivered) after the invoice due date.
+ * Invoice delivery performance — compares, for each posted invoice of the period, the DUE DATE with the DELIVERY DATE:
+ *   delivery days = delivery date − due date (negative = delivered before the due date; undelivered: until the report date).
+ *   Invoices without a due date fall back to the invoice date (flagged noDue). The period filter uses the same base date.
+ * Statuses: onTime (delivered ≤ target days after the due date), lateDlv (delivered later), pending (not delivered, still within target),
+ *           overdueDlv (not delivered, past target). "afterDue" = delivered after the due date.
  * Grouped by collector to evaluate the collection team.
  */
 function reportDelivery(token, f) {
@@ -2431,21 +2432,22 @@ function delivery_(user, f, L) {
   const band = function (r) {
     if (!r.deliveryDate) return 'bNone';
     const d = r.dlvDays;
-    return d <= 3 ? 'b0' : d <= 7 ? 'b1' : d <= 15 ? 'b2' : d <= 30 ? 'b3' : 'b4';
+    return d < 0 ? 'bEarly' : d <= 3 ? 'b0' : d <= 7 ? 'b1' : d <= 15 ? 'b2' : d <= 30 ? 'b3' : 'b4';
   };
+  const baseOf = function (i) { return i.dueDate || i.date; };
   let rows = L.invoices.filter(function (i) {
-    return !isOpening_(i) && i.date >= from && i.date <= to && customerFilter_(L.cmap[i.account], f);
+    const b = baseOf(i);
+    return !isOpening_(i) && b >= from && b <= to && customerFilter_(L.cmap[i.account], f);
   }).map(function (i) {
-    const c = L.cmap[i.account], delivered = !!i.deliveryDate;
-    const dlvDays = Math.max(0, daysBetween_(i.date, delivered ? i.deliveryDate : asOf));
+    const c = L.cmap[i.account], delivered = !!i.deliveryDate, base = baseOf(i);
+    const dlvDays = daysBetween_(base, delivered ? i.deliveryDate : asOf); // signed: < 0 = before the due date
     const status = delivered ? (dlvDays <= target ? 'onTime' : 'lateDlv') : (dlvDays <= target ? 'pending' : 'overdueDlv');
-    const dueGap = i.dueDate ? daysBetween_(i.dueDate, delivered ? i.deliveryDate : asOf) : null; // > 0 = after the due date
     const paid = i.remaining <= 0.005 && !!i.paidDate, exp = expOut_(i.expDate);
     const lateBasis = i.basis !== 'none' && i.basis !== 'other' && exp;
     const r = {
       account: i.account, name: c.name, collector: c.collector, voucher: i.voucher, amount: i.amount, remaining: i.remaining,
       date: i.date, deliveryDate: i.deliveryDate || '', dueDate: i.dueDate || '', expDate: exp, paidDate: paid ? i.paidDate : '',
-      dlvDays: dlvDays, status: status, afterDue: dueGap !== null && dueGap > 0 ? dueGap : 0,
+      base: base, noDue: !i.dueDate, dlvDays: dlvDays, status: status, afterDue: delivered && i.dueDate && dlvDays > 0 ? dlvDays : 0,
       payDays: delivered && paid ? Math.max(0, daysBetween_(i.deliveryDate, i.paidDate)) : '',
       payLate: lateBasis ? Math.max(0, daysBetween_(exp, paid ? i.paidDate : asOf)) : 0
     };
@@ -2456,7 +2458,7 @@ function delivery_(user, f, L) {
   else if (f.dlvStatus === 'undelivered') rows = rows.filter(function (r) { return !r.deliveryDate; });
   else if (f.dlvStatus === 'afterDue') rows = rows.filter(function (r) { return r.afterDue > 0; });
   else if (f.dlvStatus) rows = rows.filter(function (r) { return r.status === f.dlvStatus; });
-  rows.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : String(a.voucher) < String(b.voucher) ? 1 : -1; });
+  rows.sort(function (a, b) { return a.base < b.base ? 1 : a.base > b.base ? -1 : String(a.voucher) < String(b.voucher) ? 1 : -1; });
   const agg = function (list) {
     const dl = list.filter(function (r) { return r.deliveryDate; }), pd = list.filter(function (r) { return r.payDays !== ''; });
     const avg = function (a, k) { return a.length ? Math.round(sum_(a, k) / a.length * 10) / 10 : 0; };
@@ -2465,6 +2467,8 @@ function delivery_(user, f, L) {
       count: list.length, amount: round2_(sum_(list, 'amount')), delivered: dl.length, undelivered: list.length - dl.length,
       onTime: cnt('onTime'), lateDlv: cnt('lateDlv'), pending: cnt('pending'), overdueDlv: cnt('overdueDlv'),
       afterDue: list.filter(function (r) { return r.afterDue > 0; }).length,
+      early: list.filter(function (r) { return r.deliveryDate && r.dlvDays < 0; }).length,
+      noDue: list.filter(function (r) { return r.noDue; }).length,
       undeliveredAmt: round2_(sum_(list.filter(function (r) { return !r.deliveryDate; }), 'amount')),
       avgDlv: avg(dl, 'dlvDays'), maxDlv: list.reduce(function (m, r) { return Math.max(m, r.dlvDays); }, 0),
       paid: pd.length, avgPay: avg(pd, 'payDays'), paidOnTime: pd.filter(function (r) { return r.payLate === 0; }).length
@@ -2476,7 +2480,7 @@ function delivery_(user, f, L) {
   rows.forEach(function (r) { (byCol[r.collector || ''] = byCol[r.collector || ''] || []).push(r); });
   const collectors = Object.keys(byCol).map(function (k) { return Object.assign({ collector: k }, agg(byCol[k])); })
     .sort(function (a, b) { return a.onTimeRate - b.onTimeRate || b.count - a.count; });
-  const bands = { b0: 0, b1: 0, b2: 0, b3: 0, b4: 0, bNone: 0 };
+  const bands = { bEarly: 0, b0: 0, b1: 0, b2: 0, b3: 0, b4: 0, bNone: 0 };
   rows.forEach(function (r) { bands[r.band]++; });
   return Object.assign(fxInfo_(L.fx), { from: from, to: to, asOf: asOf, target: target, rows: rows, collectors: collectors, bands: bands, totals: agg(rows) });
 }

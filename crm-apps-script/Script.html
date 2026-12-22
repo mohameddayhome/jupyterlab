@@ -2,7 +2,7 @@
 /* ═══════════════════════════ CRM Console — client ═══════════════════════════ */
 
 /** Must match APP_VERSION in Code.gs. */
-const CLIENT_VERSION = '25';
+const CLIENT_VERSION = '26';
 
 // ───────── Translations (Arabic default, English toggle) ─────────
 const I18N = {
@@ -20,15 +20,15 @@ const I18N = {
     s_balances: 'الرصيد الافتتاحي وحركات الفترة والرصيد الختامي لكل عميل حسب الفلتر.',
     s_paid: 'الفواتير التي تم سدادها بالكامل خلال الفترة (تسوية الأقدم فالأحدث).',
     s_overdue: 'أيام التأخير = (تاريخ التقرير − تاريخ التسليم) − أيام السداد للعميل، للفواتير فقط. الأرصدة الافتتاحية لها تقرير مستقل.',
-    p_delivery: 'أداء تسليم الفواتير', s_delivery: 'مقارنة التاريخ (تاريخ الفاتورة) بتاريخ التسليم وتاريخ الاستحقاق وتاريخ السداد، لتقييم أداء فريق التحصيل في تسليم الفواتير للعملاء.',
-    dv_invFrom: 'التاريخ من', dv_status: 'حالة التسليم', dv_target: 'المدة المستهدفة للتسليم (يوم)', dv_onTime: 'سُلّمت في المدة', dv_lateDlv: 'سُلّمت متأخرة',
+    p_delivery: 'أداء تسليم الفواتير', s_delivery: 'مقارنة تاريخ التسليم بتاريخ الاستحقاق لكل فاتورة، لتقييم أداء فريق التحصيل في تسليم الفواتير للعملاء.',
+    dv_invFrom: 'الاستحقاق من', dv_status: 'حالة التسليم', dv_target: 'المدة المسموحة بعد الاستحقاق (يوم)', dv_onTime: 'سُلّمت في المدة', dv_lateDlv: 'سُلّمت متأخرة',
     dv_pending: 'لم تُسلّم (ضمن المدة)', dv_overdueDlv: 'لم تُسلّم (تجاوزت المدة)', dv_delivered: 'المسلّمة', dv_undelivered: 'غير المسلّمة', dv_afterDue: 'سُلّمت بعد الاستحقاق',
-    dv_invDate: 'التاريخ (تاريخ الفاتورة)', dv_notYet: 'لم تُسلّم', dv_dlvDays: 'أيام التسليم', dv_waiting: 'حتى الآن', dv_afterDueDays: 'بعد الاستحقاق بـ', dv_payDays: 'من التسليم للسداد',
-    dv_count: 'عدد الفواتير', dv_avgDlv: 'متوسط أيام التسليم', dv_maxDlv: 'أقصى مدة', dv_avgPay: 'متوسط أيام السداد بعد التسليم', dv_paidOnTime: 'سُددت في موعدها',
-    dv_rate: 'نسبة التسليم في المدة', dv_undeliveredAmt: 'قيمة غير المسلّم', dv_withinN: 'خلال {n} يوم', dv_afterDueHint: 'تاريخ التسليم بعد تاريخ الاستحقاق', dv_paidN: 'فاتورة مسددة',
-    dv_bandsTitle: 'توزيع الفواتير حسب مدة التسليم', dv_b0: '0 - 3 أيام', dv_b1: '4 - 7 أيام', dv_b2: '8 - 15 يومًا', dv_b3: '16 - 30 يومًا', dv_b4: 'أكثر من 30 يومًا', dv_bNone: 'لم تُسلّم بعد',
-    dv_rule: 'أيام التسليم = تاريخ التسليم − التاريخ (حقل «التاريخ» في الحركة = تاريخ الفاتورة؛ وللفواتير غير المسلّمة: حتى اليوم). المدة المستهدفة {n} يوم. أيام السداد = تاريخ السداد الكامل − تاريخ التسليم.',
-    dv_none: 'لا توجد فواتير مرحّلة في الفترة.', dv_oldestPending: 'أقدم الفواتير غير المسلّمة', DeliveryTargetDays: 'المدة المستهدفة لتسليم الفواتير (يوم)',
+    dv_invDate: 'تاريخ الفاتورة', dv_notYet: 'لم تُسلّم', dv_dlvDays: 'التسليم مقارنة بالاستحقاق', dv_waiting: 'حتى الآن', dv_afterDueDays: 'بعد الاستحقاق بـ', dv_payDays: 'من التسليم للسداد',
+    dv_count: 'عدد الفواتير', dv_avgDlv: 'متوسط التسليم مقارنة بالاستحقاق', dv_maxDlv: 'أقصى تأخير', dv_avgPay: 'متوسط أيام السداد بعد التسليم', dv_paidOnTime: 'سُددت في موعدها',
+    dv_rate: 'نسبة التسليم في المدة', dv_undeliveredAmt: 'قيمة غير المسلّم', dv_withinN: 'حتى {n} يوم بعد الاستحقاق', dv_afterDueHint: 'تاريخ التسليم بعد تاريخ الاستحقاق', dv_paidN: 'فاتورة مسددة',
+    dv_bandsTitle: 'توزيع الفواتير حسب التسليم مقارنة بالاستحقاق', dv_bEarly: 'قبل الاستحقاق', dv_b0: '0 - 3 أيام بعده', dv_b1: '4 - 7 أيام بعده', dv_b2: '8 - 15 يومًا بعده', dv_b3: '16 - 30 يومًا بعده', dv_b4: 'أكثر من 30 يومًا بعده', dv_bNone: 'لم تُسلّم بعد',
+    dv_rule: 'التسليم مقارنة بالاستحقاق = تاريخ التسليم − تاريخ الاستحقاق (سالب = سُلّمت قبل الاستحقاق؛ وللفواتير غير المسلّمة: حتى اليوم). تُعتبر في المدة إذا سُلّمت قبل الاستحقاق أو حتى {n} يوم بعده. أيام السداد = تاريخ السداد الكامل − تاريخ التسليم.', dv_afterN: 'بعد {n} يوم', dv_beforeN: 'قبل {n} يوم', dv_onDue: 'في يوم الاستحقاق', dv_earlyN: 'سُلّمت قبل الاستحقاق: {n}', dv_noDueShort: 'بدون استحقاق', dv_noDueNote: '{n} فاتورة بدون تاريخ استحقاق: تمت مقارنتها بتاريخ الفاتورة.',
+    dv_none: 'لا توجد فواتير مرحّلة في الفترة.', dv_oldestPending: 'أقدم الفواتير غير المسلّمة', DeliveryTargetDays: 'المدة المسموحة لتسليم الفواتير بعد الاستحقاق (يوم)',
     s_opening: 'متابعة سداد الأرصدة الافتتاحية عبر السنوات: ما حُصّل منها وفي أي سنة، والمتبقي ومدة بقائه (من تاريخ الرصيد الافتتاحي).',
     ob_year: 'سنة الرصيد', ob_status: 'الحالة', ob_open: 'غير مسدد', ob_paid: 'مسدد بالكامل', ob_total: 'الأرصدة الافتتاحية', ob_collected: 'المحصل منها',
     ob_remaining: 'المتبقي', ob_rate: 'نسبة التحصيل', ob_avgAge: 'متوسط عمر المتبقي', ob_years: 'سنة', ob_age: 'العمر', ob_byYear: 'حسب سنة الرصيد الافتتاحي',
@@ -238,15 +238,15 @@ const I18N = {
     s_balances: 'Opening balance, period activity and closing balance per customer.',
     s_paid: 'Invoices fully settled within the period (oldest-first settlement).',
     s_overdue: 'Days late = (report date − delivery date) − customer payment days, invoices only. Opening balances have their own report.',
-    p_delivery: 'Invoice delivery performance', s_delivery: 'Compares invoice date, delivery date, due date and payment date to evaluate how the collection team delivers invoices to customers.',
-    dv_invFrom: 'Date from', dv_status: 'Delivery status', dv_target: 'Target delivery days', dv_onTime: 'Delivered on time', dv_lateDlv: 'Delivered late',
+    p_delivery: 'Invoice delivery performance', s_delivery: 'Compares each invoice delivery date with its due date to evaluate how the collection team delivers invoices to customers.',
+    dv_invFrom: 'Due from', dv_status: 'Delivery status', dv_target: 'Allowed days after due date', dv_onTime: 'Delivered on time', dv_lateDlv: 'Delivered late',
     dv_pending: 'Not delivered (within target)', dv_overdueDlv: 'Not delivered (past target)', dv_delivered: 'Delivered', dv_undelivered: 'Not delivered', dv_afterDue: 'Delivered after due date',
-    dv_invDate: 'Date (invoice date)', dv_notYet: 'Not delivered', dv_dlvDays: 'Days to deliver', dv_waiting: 'so far', dv_afterDueDays: 'After due by', dv_payDays: 'Delivery → payment',
-    dv_count: 'Invoices', dv_avgDlv: 'Avg days to deliver', dv_maxDlv: 'Max', dv_avgPay: 'Avg days from delivery to payment', dv_paidOnTime: 'Paid on time',
-    dv_rate: 'On-time delivery rate', dv_undeliveredAmt: 'Undelivered value', dv_withinN: 'within {n} days', dv_afterDueHint: 'delivery date after the due date', dv_paidN: 'invoices paid',
-    dv_bandsTitle: 'Invoices by days to deliver', dv_b0: '0 - 3 days', dv_b1: '4 - 7 days', dv_b2: '8 - 15 days', dv_b3: '16 - 30 days', dv_b4: 'Over 30 days', dv_bNone: 'Not delivered yet',
-    dv_rule: 'Days to deliver = delivery date − date (the transaction "Date" field = invoice date; undelivered: until today). Target {n} days. Days to pay = full payment date − delivery date.',
-    dv_none: 'No posted invoices in the period.', dv_oldestPending: 'Oldest undelivered invoices', DeliveryTargetDays: 'Target days to deliver invoices',
+    dv_invDate: 'Invoice date', dv_notYet: 'Not delivered', dv_dlvDays: 'Delivery vs due date', dv_waiting: 'so far', dv_afterDueDays: 'After due by', dv_payDays: 'Delivery → payment',
+    dv_count: 'Invoices', dv_avgDlv: 'Avg delivery vs due date', dv_maxDlv: 'Max delay', dv_avgPay: 'Avg days from delivery to payment', dv_paidOnTime: 'Paid on time',
+    dv_rate: 'On-time delivery rate', dv_undeliveredAmt: 'Undelivered value', dv_withinN: 'up to {n} days after due', dv_afterDueHint: 'delivery date after the due date', dv_paidN: 'invoices paid',
+    dv_bandsTitle: 'Invoices by delivery vs due date', dv_bEarly: 'Before due date', dv_b0: '0 - 3 days after', dv_b1: '4 - 7 days after', dv_b2: '8 - 15 days after', dv_b3: '16 - 30 days after', dv_b4: 'Over 30 days after', dv_bNone: 'Not delivered yet',
+    dv_rule: 'Delivery vs due = delivery date − due date (negative = delivered before due; undelivered: until today). On time = before the due date or up to {n} days after it. Days to pay = full payment date − delivery date.', dv_afterN: '{n} days after', dv_beforeN: '{n} days before', dv_onDue: 'on the due date', dv_earlyN: 'Delivered before due: {n}', dv_noDueShort: 'no due date', dv_noDueNote: '{n} invoice(s) have no due date: compared with the invoice date.',
+    dv_none: 'No posted invoices in the period.', dv_oldestPending: 'Oldest undelivered invoices', DeliveryTargetDays: 'Allowed days to deliver invoices after the due date',
     s_opening: 'Follow opening balances across the years: what was collected and in which year, what is left and for how long (from the opening balance date).',
     ob_year: 'Balance year', ob_status: 'Status', ob_open: 'Unpaid', ob_paid: 'Fully paid', ob_total: 'Opening balances', ob_collected: 'Collected',
     ob_remaining: 'Remaining', ob_rate: 'Collection rate', ob_avgAge: 'Average age of remaining', ob_years: 'yr', ob_age: 'Age', ob_byYear: 'By opening-balance year',
@@ -952,20 +952,22 @@ function permSummary(r) {
 const SETTING_INPUTS = ['AppName', 'CompanyName', 'CompanyAddress', 'CompanyPhone', 'CompanyEmail', 'SessionMinutes', 'DeliveryTargetDays'];
 const SETTING_TEXTS = ['BankDetails', 'StatementNote'];
 /** Dashboard block: opening-balance collection delay across the years. */
+/** Delivery date vs due date: "بعد 5 يوم" / "قبل 3 يوم" / "في يوم الاستحقاق". */
+const dueRel = v => v === '' || v == null ? '' : +v === 0 ? t('dv_onDue') : t(+v > 0 ? 'dv_afterN' : 'dv_beforeN', { n: NI.format(Math.abs(+v)) });
 function dashDelivery(d) {
   const v = d.delivery;
   if (!v || !v.totals.count) return '';
   const T = v.totals, pct = x => `<span dir="ltr">${NI.format(x)}%</span>`;
-  const dd = x => `<span dir="ltr">${NI.format(x)}</span> ${t('day')}`;
+  const dd = dueRel;
   const rateCell = x => `<div class="rate">${pct(x)}<div class="meter"><i style="width:${Math.min(100, x)}%;background:var(--${x >= 80 ? 'green' : x >= 50 ? 'amber' : 'red'})"></i></div></div>`;
   const more = hasPage('delivery') ? `<button class="section-action" data-go="delivery">${t('details')}</button>` : '';
-  const bands = ['b0', 'b1', 'b2', 'b3', 'b4', 'bNone'], colors = ['green', 'green', 'amber', 'orange', 'red', 'subtle'];
+  const bands = ['bEarly', 'b0', 'b1', 'b2', 'b3', 'b4', 'bNone'], colors = ['accent', 'green', 'green', 'amber', 'orange', 'red', 'subtle'];
   return `<section class="section dual">
         <article class="panel">
           <div class="section-head"><h2 class="section-title">📦 ${t('p_delivery')} <small class="muted">${esc(v.from.slice(0, 4))}</small></h2>${more}</div>
           <div class="mini-stats ob-mini">
             <div><span>${t('dv_rate')}</span><b class="${T.onTimeRate >= 80 ? 'pos' : 'neg'}">${pct(T.onTimeRate)}</b><small>${NI.format(T.onTime)} / ${NI.format(T.count)} · ${t('dv_withinN', { n: NI.format(v.target) })}</small></div>
-            <div><span>${t('dv_avgDlv')}</span><b>${dd(T.avgDlv)}</b><small>${t('dv_maxDlv')}: ${NI.format(T.maxDlv)}</small></div>
+            <div><span>${t('dv_avgDlv')}</span><b>${dd(T.avgDlv)}</b><small>${t('dv_maxDlv')}: ${dd(T.maxDlv)}</small></div>
             <div><span>${t('dv_undelivered')}</span><b class="neg">${NI.format(T.undelivered)}</b><small dir="ltr">${money(T.undeliveredAmt)}</small></div>
             <div><span>${t('dv_afterDue')}</span><b class="neg">${NI.format(T.afterDue)}</b><small>${t('dv_avgPay')}: ${NI.format(T.avgPay)}</small></div></div>
           <div class="method-bars">${bands.map((b, i) => {
@@ -979,8 +981,8 @@ function dashDelivery(d) {
             { k: 'undelivered', l: t('dv_undelivered'), num: true, f: x => NI.format(x) }, { k: 'avgDlv', l: t('dv_avgDlv'), num: true, f: dd },
             { k: 'onTimeRate', l: t('dv_rate'), f: rateCell }], v.collectors, { sortable: false })}
           ${v.pending.length ? `<h3 class="section-title" style="margin:14px 0 8px;font-size:12px">${t('dv_oldestPending')}</h3>` + table('dashDlvPending', [{ k: 'voucher', l: t('f_voucher') },
-            { k: 'name', l: t('f_name'), f: (x, r) => bdi(x) + ` <small class="muted">${esc(r.account)}</small>` }, { k: 'date', l: t('f_date') },
-            { k: 'dlvDays', l: t('dv_dlvDays'), f: x => daysPill(x) }], v.pending, { click: true, sortable: false }) : ''}
+            { k: 'name', l: t('f_name'), f: (x, r) => bdi(x) + ` <small class="muted">${esc(r.account)}</small>` },
+            { k: 'dueDate', l: t('f_dueDate') }, { k: 'dlvDays', l: t('dv_dlvDays'), f: x => x > 0 ? daysPill(x) : esc(dueRel(x)) }], v.pending, { click: true, sortable: false }) : ''}
         </article>
       </section>`;
 }
@@ -2308,14 +2310,15 @@ async function runReport() {
     if (S.view !== view) return;
     const cc = r.currency, T = r.totals, byCol = f.tab !== 'det';
     const dd = v => v === '' || v == null ? '' : `<span dir="ltr">${NI.format(v)}</span> ${t('day')}`;
+    const rel = v => esc(dueRel(v));
     const stPill = v => pill(t('dv_' + v), { onTime: 'healthy', lateDlv: 'watch', pending: 'info', overdueDlv: 'risk' }[v]);
     const rateCell = v => `<div class="rate"><span dir="ltr">${NI.format(v)}%</span><div class="meter"><i style="width:${Math.min(100, v)}%;background:var(--${v >= 80 ? 'green' : v >= 50 ? 'amber' : 'red'})"></i></div></div>`;
     const cols = [{ k: 'voucher', l: t('f_voucher') }, { k: 'account', l: t('f_account') }, { k: 'name', l: t('f_name') },
-      { k: 'date', l: t('dv_invDate') }, { k: 'deliveryDate', l: t('f_deliveryDate'), f: v => v ? esc(v) : `<span class="muted">${t('dv_notYet')}</span>`, x: x => x.deliveryDate || t('dv_notYet') },
-      { k: 'dlvDays', l: t('dv_dlvDays'), f: (v, x) => dd(v) + (x.deliveryDate ? '' : ` <small class="muted">${t('dv_waiting')}</small>`), x: x => x.dlvDays },
+      { k: 'dueDate', l: t('f_dueDate'), f: (v, x) => v ? esc(v) : `<span class="muted">${t('dv_noDueShort')}</span>`, x: x => x.dueDate },
+      { k: 'deliveryDate', l: t('f_deliveryDate'), f: v => v ? esc(v) : `<span class="muted">${t('dv_notYet')}</span>`, x: x => x.deliveryDate || t('dv_notYet') },
+      { k: 'dlvDays', l: t('dv_dlvDays'), f: (v, x) => (v > 0 ? pill(dueRel(v), x.status === 'onTime' || x.status === 'pending' ? 'watch' : 'risk') : rel(v)) + (x.deliveryDate ? '' : ` <small class="muted">${t('dv_waiting')}</small>`), x: x => x.dlvDays },
       { k: 'status', l: t('dv_status'), f: stPill, x: x => t('dv_' + x.status) },
-      { k: 'dueDate', l: t('f_dueDate') }, { k: 'afterDue', l: t('dv_afterDueDays'), f: v => v ? pill(NI.format(v) + ' ' + t('day'), 'risk') : '', x: x => x.afterDue || '' },
-      { k: 'expDate', l: t('expDate') }, { k: 'paidDate', l: t('paidDate') }, { k: 'payDays', l: t('dv_payDays'), f: dd, x: x => x.payDays },
+      { k: 'date', l: t('dv_invDate') }, { k: 'expDate', l: t('expDate') }, { k: 'paidDate', l: t('paidDate') }, { k: 'payDays', l: t('dv_payDays'), f: dd, x: x => x.payDays },
       { k: 'payLate', l: t('lateDays'), f: v => v ? daysPill(v) : '', x: x => x.payLate || '' },
       { k: 'amount', l: t('amount') + ' ' + cc, num: true }, { k: 'remaining', l: t('remaining'), num: true }, collCol];
     const cCols = [{ k: 'collector', l: t('f_collector'), f: v => bdi(collectorName(v)), x: x => collectorName(x.collector) },
@@ -2323,36 +2326,37 @@ async function runReport() {
       { k: 'onTime', l: t('dv_onTime'), num: true, f: v => NI.format(v) }, { k: 'lateDlv', l: t('dv_lateDlv'), num: true, f: v => NI.format(v) },
       { k: 'undelivered', l: t('dv_undelivered'), num: true, f: v => NI.format(v) }, { k: 'overdueDlv', l: t('dv_overdueDlv'), num: true, f: v => NI.format(v) },
       { k: 'afterDue', l: t('dv_afterDue'), num: true, f: v => NI.format(v) },
-      { k: 'avgDlv', l: t('dv_avgDlv'), num: true, f: v => dd(v) }, { k: 'maxDlv', l: t('dv_maxDlv'), num: true, f: v => dd(v) },
+      { k: 'avgDlv', l: t('dv_avgDlv'), f: rel, x: x => x.avgDlv }, { k: 'maxDlv', l: t('dv_maxDlv'), f: rel, x: x => x.maxDlv },
       { k: 'avgPay', l: t('dv_avgPay'), num: true, f: v => dd(v) }, { k: 'paidOnTime', l: t('dv_paidOnTime'), num: true, f: (v, x) => NI.format(v) + ` <small class="muted">/ ${NI.format(x.paid)}</small>`, x: x => x.paidOnTime },
       { k: 'onTimeRate', l: t('dv_rate'), f: rateCell, x: x => x.onTimeRate / 100, p: x => x.onTimeRate + '%' },
       { k: 'undeliveredAmt', l: t('dv_undeliveredAmt') + ' ' + cc, num: true }];
     const summary = [[t('dv_count'), NI.format(T.count)], [t('dv_target'), NI.format(r.target) + ' ' + t('day')], [t('dv_rate'), T.onTimeRate + '%'],
-      [t('dv_avgDlv'), NI.format(T.avgDlv) + ' ' + t('day')], [t('dv_undelivered'), NI.format(T.undelivered)], [t('dv_afterDue'), NI.format(T.afterDue)], [t('dv_avgPay'), NI.format(T.avgPay) + ' ' + t('day')]];
+      [t('dv_avgDlv'), dueRel(T.avgDlv)], [t('dv_undelivered'), NI.format(T.undelivered)], [t('dv_afterDue'), NI.format(T.afterDue)], [t('dv_avgPay'), NI.format(T.avgPay) + ' ' + t('day')]];
     S.exportData = byCol
       ? { name: 'delivery_by_collector_' + r.from + '_' + r.to, cols: cCols, rows: r.collectors, summary }
       : { name: 'invoice_delivery_' + r.from + '_' + r.to, cols, rows: r.rows, totals: { amount: T.amount }, summary };
-    const bands = ['b0', 'b1', 'b2', 'b3', 'b4', 'bNone'], colors = ['green', 'green', 'amber', 'orange', 'red', 'subtle'], bt = T.count;
+    const bands = ['bEarly', 'b0', 'b1', 'b2', 'b3', 'b4', 'bNone'], colors = ['accent', 'green', 'green', 'amber', 'orange', 'red', 'subtle'], bt = T.count;
     out().innerHTML = missingNotice(r) + (!T.count ? `<div class="panel empty">${t('dv_none')}</div>` : `<section class="stats four">
         ${stat(t('dv_count'), NI.format(T.count), '▤', '', `<span>${money(T.amount)} ${esc(cc)}</span>`)}
         ${stat(t('dv_rate'), `<span dir="ltr">${T.onTimeRate}%</span>`, '✓', T.onTimeRate >= 80 ? 'green' : T.onTimeRate >= 50 ? 'amber' : 'red', `<span>${NI.format(T.onTime)} ${t('dv_withinN', { n: NI.format(r.target) })}</span>`)}
-        ${stat(t('dv_avgDlv'), `<span dir="ltr">${NI.format(T.avgDlv)}</span> <small>${t('day')}</small>`, '📦', 'amber', `<span>${t('dv_maxDlv')}: ${NI.format(T.maxDlv)}</span>`)}
+        ${stat(t('dv_avgDlv'), esc(dueRel(T.avgDlv)), '📦', 'amber', `<span>${t('dv_maxDlv')}: ${esc(dueRel(T.maxDlv))}</span>`)}
         ${stat(t('dv_undelivered'), NI.format(T.undelivered), '!', 'red', `<span>${money(T.undeliveredAmt)} ${esc(cc)} · ${t('dv_overdueDlv')}: ${NI.format(T.overdueDlv)}</span>`)}</section>
       <section class="stats four">
-        ${stat(t('dv_afterDue'), NI.format(T.afterDue), '⚠', 'red', `<span>${t('dv_afterDueHint')}</span>`)}
+        ${stat(t('dv_afterDue'), NI.format(T.afterDue), '⚠', 'red', `<span>${t('dv_earlyN', { n: NI.format(T.early) })}</span>`)}
         ${stat(t('dv_avgPay'), `<span dir="ltr">${NI.format(T.avgPay)}</span> <small>${t('day')}</small>`, '◷', '', `<span>${NI.format(T.paid)} ${t('dv_paidN')}</span>`)}
         ${stat(t('dv_paidOnTime'), NI.format(T.paidOnTime), '✓', 'green', `<span>/ ${NI.format(T.paid)}</span>`)}
         ${stat(t('dv_lateDlv'), NI.format(T.lateDlv), '◔', 'amber', `<span>${t('dv_pending')}: ${NI.format(T.pending)}</span>`)}</section>
       <section class="panel" style="padding:14px 16px;margin-bottom:16px"><h3 class="section-title" style="margin:0 0 10px;font-size:12px">${t('dv_bandsTitle')}</h3>
         <div class="legend" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
-        ${bands.map((b, i) => `<div><div class="legend-row"><i class="dot ${colors[i] === 'green' ? '' : colors[i]}"></i>${t('dv_' + b)} <b style="color:var(--text)">${NI.format(r.bands[b])}</b></div>
+        ${bands.map((b, i) => `<div><div class="legend-row"><i class="dot ${{ green: '', accent: 'blue' }[colors[i]] ?? colors[i]}"></i>${t('dv_' + b)} <b style="color:var(--text)">${NI.format(r.bands[b])}</b></div>
           <div class="meter"><i style="width:${bt ? r.bands[b] / bt * 100 : 0}%;background:var(--${colors[i]})"></i></div></div>`).join('')}</div></section>
       <p class="subtitle" style="margin:-6px 0 12px">${t('dv_rule', { n: NI.format(r.target) })}</p>
+      ${T.noDue ? `<div class="panel notice">ℹ ${t('dv_noDueNote', { n: NI.format(T.noDue) })}</div>` : ''}
       <div class="panel tabs"><button class="tab ${byCol ? 'active' : ''}" data-act="repTab" data-tab="col">${t('byCollector')}</button><button class="tab ${byCol ? '' : 'active'}" data-act="repTab" data-tab="det">${t('byInvoice')}</button></div>
       <section class="panel">${byCol
         ? table('deliveryCol', cCols, r.collectors, { sortable: false, click: true, foot: footRow(cCols, { count: { html: NI.format(T.count) }, delivered: { html: NI.format(T.delivered) },
             onTime: { html: NI.format(T.onTime) }, lateDlv: { html: NI.format(T.lateDlv) }, undelivered: { html: NI.format(T.undelivered) }, overdueDlv: { html: NI.format(T.overdueDlv) },
-            afterDue: { html: NI.format(T.afterDue) }, avgDlv: { html: dd(T.avgDlv) }, maxDlv: { html: dd(T.maxDlv) }, avgPay: { html: dd(T.avgPay) },
+            afterDue: { html: NI.format(T.afterDue) }, avgDlv: { html: rel(T.avgDlv) }, maxDlv: { html: rel(T.maxDlv) }, avgPay: { html: dd(T.avgPay) },
             paidOnTime: { html: NI.format(T.paidOnTime) + ` <small class="muted">/ ${NI.format(T.paid)}</small>` }, onTimeRate: { html: rateCell(T.onTimeRate) }, undeliveredAmt: T.undeliveredAmt }, t('all')) })
         : table('delivery', cols, r.rows, { click: true, sortable: false, foot: footRow(cols, { amount: T.amount, remaining: { html: '' } }, t('all')) })}</section>`);
   } else if (view === 'opening') {

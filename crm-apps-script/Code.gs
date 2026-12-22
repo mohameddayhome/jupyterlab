@@ -93,16 +93,16 @@ const ALL_PAGES = ['dashboard', 'customers', 'transactions', 'invupload', 'recei
 const PAY_METHODS = ['Cash', 'Cheque', 'Transfer'];
 /** Actions that make sense on each page (permissions matrix). */
 const PAGE_ACTIONS = {
-  customers: ['add', 'edit', 'delete'], transactions: ['add', 'edit', 'delete', 'post'], receipts: ['add', 'edit', 'delete', 'post'],
+  customers: ['add', 'edit', 'delete'], transactions: ['add', 'edit', 'delete', 'post', 'unpost'], receipts: ['add', 'edit', 'delete', 'post', 'unpost'],
   groups: ['add', 'edit', 'delete'], followup: ['add', 'edit', 'delete'], currencies: ['add', 'edit', 'delete'], import: ['add', 'delete'],
-  adjustments: ['add', 'edit', 'delete', 'post'], invupload: ['add', 'delete', 'post']
+  adjustments: ['add', 'edit', 'delete', 'post'], invupload: ['add', 'delete', 'post', 'unpost']
 };
 
 // Which entity each page edits (used for permission checks on writes).
 const ENTITY_PAGE = { Customers: 'customers', Transactions: 'transactions', CustomerGroups: 'groups', FollowUps: 'followup', Users: 'users', Currencies: 'currencies', Adjustments: 'adjustments' };
 
 /** Must match CLIENT_VERSION in Script.html — a mismatch means Code.gs was not updated/deployed. */
-const APP_VERSION = '20';
+const APP_VERSION = '21';
 function getVersion() { return APP_VERSION; }
 /** Public branding for the sign-in screen (no login needed, nothing sensitive). */
 function getBranding() {
@@ -979,12 +979,79 @@ function postInvoiceUpload(token, id) {
   });
 }
 
+/** "account|voucher" of invoices that collection receipts or invoice adjustments depend on. */
+function linkedInvoices_() {
+  const tx = readTable('Transactions'), live = {}, out = {};
+  tx.forEach(function (t) { if (!t.isDeleted) live[t.rowId] = true; });
+  readTable('Allocations').forEach(function (a) { if (live[a.paymentRowId]) out[a.account + '|' + a.invoiceVoucher] = true; });
+  tx.forEach(function (t) { if (!t.isDeleted && isInvAdj_(t)) out[t.account + '|' + t.refInvoice] = true; });
+  return out;
+}
+
+/**
+ * Bulk delete / unpost of selected transactions (or of an upload batch).
+ * Rows that cannot be changed are skipped and counted by reason:
+ *   batch  – lines of an account adjustment (handled on its own page)
+ *   posted – a posted row can be deleted by the admin only
+ *   linked – an invoice used by collection receipts or invoice adjustments
+ *   state  – unpost of a row that is not posted
+ * A multi-customer receipt is always handled as a whole (all its lines or none).
+ */
+function bulkTransactions(token, ids, action, page) {
+  page = ['transactions', 'receipts', 'invupload'].indexOf(page) > -1 ? page : 'transactions';
+  const user = auth_(token, page);
+  if (action !== 'delete' && action !== 'unpost') throw new Error('NO_PERMISSION');
+  requireAction_(user, action, page);
+  if (!Array.isArray(ids) || !ids.length) throw new Error('REQUIRED_FIELDS');
+  if (ids.length > 5000) throw new Error('TOO_MANY_ROWS');
+  return withLock_(function () { return bulkTx_(user, ids, action); });
+}
+function bulkTx_(user, ids, action) {
+  const set = {}, allowed = {};
+  withReceiptGroups_(ids).forEach(function (id) { set[id] = true; });
+  visibleCustomers_(user).forEach(function (c) { allowed[c.account] = true; });
+  const linked = linkedInvoices_();
+  const skipped = { batch: 0, posted: 0, linked: 0, state: 0 };
+  const rows = readTable('Transactions').filter(function (t) { return set[t.rowId] && !t.isDeleted && allowed[t.account]; });
+  const why = function (t) {
+    if (t.batchId) return 'batch';
+    if (action === 'unpost' && t.postStatus !== 'Posted') return 'state';
+    if (action === 'delete' && t.postStatus === 'Posted' && !user.isAdmin) return 'posted';
+    if ((isInvoice_(t) || isOpening_(t)) && linked[t.account + '|' + t.voucher]) return 'linked';
+    return '';
+  };
+  const reason = {}, blockedGroup = {};
+  rows.forEach(function (t) { reason[t.rowId] = why(t); if (reason[t.rowId] && reason[t.rowId] !== 'state' && t.receiptGroup) blockedGroup[t.receiptGroup] = reason[t.rowId]; });
+  const ok = [];
+  rows.forEach(function (t) {
+    const r = reason[t.rowId] || (t.receiptGroup && blockedGroup[t.receiptGroup]) || '';
+    if (r) skipped[r]++; else ok.push(t.rowId);
+  });
+  const now = new Date(), who = user.fullName || user.username;
+  patchTransactions_(ok, action === 'delete'
+    ? { isDeleted: true, updatedByName: who, updatedAt: now }
+    : { postStatus: 'Draft', postedBy: '', postedAt: '', updatedByName: who, updatedAt: now });
+  return { done: ok.length, skipped: skipped };
+}
+
+/** Unposts every posted invoice of an upload (back to draft, e.g. to correct and post again). */
+function unpostInvoiceUpload(token, id) {
+  const user = auth_(token, 'invupload');
+  requireAction_(user, 'unpost', 'invupload');
+  return withLock_(function () {
+    const res = bulkTx_(user, uploadRows_(user, id).map(function (t) { return t.rowId; }), 'unpost');
+    const r = findRow_('InvoiceUploads', id);
+    if (r > -1 && res.done) updateRow_('InvoiceUploads', r, { status: 'Draft' });
+    return res;
+  });
+}
+
 function postTransactions(token, ids, unpost, page) {
   const user = auth_(token);
   // Posting is allowed from the page it is done on (transactions or receipts).
   const pages = (page === 'transactions' || page === 'receipts') ? [page] : ['transactions', 'receipts'];
   if (!pages.some(function (p) { return (user.isAdmin || user.pageList.indexOf(p) > -1) && hasAction_(user, 'post', p); })) throw new Error('NO_PERMISSION');
-  if (unpost && !user.isAdmin) throw new Error('NO_PERMISSION');
+  if (unpost) return bulkTransactions(token, ids, 'unpost', page).done;
   return withLock_(function () {
     const set = {};
     withReceiptGroups_(ids).forEach(function (id) { set[id] = true; });
@@ -1003,6 +1070,7 @@ function postTransactions(token, ids, unpost, page) {
     values.forEach(function (row) {
       if (!set[String(row[idx.rowId])] || !allowed[String(row[idx.account]).trim()]) return;
       if (idx.batchId !== undefined && String(row[idx.batchId] || '')) return; // posted with its adjustment
+      if (row[idx.postStatus] === 'Posted' || toBool_(row[idx.isDeleted])) return; // already posted / deleted
       row[idx.postStatus] = unpost ? 'Draft' : 'Posted';
       row[idx.postedBy] = unpost ? '' : who;
       row[idx.postedAt] = unpost ? '' : now;

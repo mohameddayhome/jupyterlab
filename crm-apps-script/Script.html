@@ -2,7 +2,7 @@
 /* ═══════════════════════════ CRM Console — client ═══════════════════════════ */
 
 /** Must match APP_VERSION in Code.gs. */
-const CLIENT_VERSION = '20';
+const CLIENT_VERSION = '21';
 
 // ───────── Translations (Arabic default, English toggle) ─────────
 const I18N = {
@@ -98,7 +98,7 @@ const I18N = {
     passwordHint: 'اتركها فارغة للإبقاء على كلمة المرور الحالية', pagesN: '{n} صفحة', day: 'يوم',
     settingsSaved: 'تم حفظ الإعدادات',
     err_OUTDATED: 'ملف Code.gs في Apps Script غير محدّث: استبدله بالنسخة الجديدة كاملة، احفظ (Ctrl+S)، ثم Deploy ← Manage deployments ← تعديل ← New version.',
-    permTitle: 'الصلاحيات حسب الصفحة', pageCol: 'الصفحة', perm_view: 'عرض', perm_add: 'إضافة', perm_edit: 'تعديل', perm_delete: 'حذف', perm_post: 'ترحيل',
+    permTitle: 'الصلاحيات حسب الصفحة', pageCol: 'الصفحة', perm_view: 'عرض', perm_add: 'إضافة', perm_edit: 'تعديل', perm_delete: 'حذف', perm_post: 'ترحيل', perm_unpost: 'إلغاء الترحيل',
     permHint: 'اختيار أي عملية يفعّل «عرض» تلقائياً. صفحات التقارير عرض فقط. مدير النظام له كل الصلاحيات.',
     changePw: 'تغيير كلمة المرور', curPw: 'كلمة المرور الحالية', newPw: 'كلمة المرور الجديدة', confirmPw: 'تأكيد كلمة المرور الجديدة',
     pwChanged: 'تم تغيير كلمة المرور', pwMismatch: 'كلمتا المرور غير متطابقتين', err_WRONG_PASSWORD: 'كلمة المرور الحالية غير صحيحة',
@@ -151,6 +151,10 @@ const I18N = {
     iaPickInvoice: 'اختر العميل والفاتورة الأصلية', iaDebitNote: 'إشعار مدين — زيادة فاتورة', iaCreditNote: 'إشعار دائن — تخفيض فاتورة',
     iaSummary: 'أثر التعديل على الفاتورة', iaBefore: 'صافي الفاتورة قبل التعديل', iaAfter: 'صافي الفاتورة بعد التعديل',
     err_REASON_REQUIRED: 'اكتب سبب التعديل', err_ADJ_TOO_BIG: 'قيمة التخفيض أكبر من صافي الفاتورة', err_INVOICE_NOT_FOUND: 'الفاتورة الأصلية غير موجودة أو غير مرحّلة',
+    unpostSelected: 'إلغاء ترحيل المحدد', deleteSelected: 'حذف المحدد', selectAll: 'تحديد الكل', selectRows: 'حدد سطرًا واحدًا على الأقل',
+    bulkDeleteQ: 'حذف {n} سطر محدد؟ (سند التحصيل متعدد العملاء يُحذف كاملًا)', bulkUnpostQ: 'إلغاء ترحيل {n} سطر محدد؟ ستعود مسودة ولا تؤثر في الأرصدة.',
+    deletedN: 'تم حذف {n}', skippedRows: 'لم يُنفَّذ على', skip_posted: '{n} مرحّل (الحذف للمدير فقط)', skip_linked: '{n} فاتورة مربوطة بسند تحصيل أو تعديل فاتورة',
+    skip_batch: '{n} من تسوية حسابات (من صفحتها)', skip_state: '{n} غير مرحّل', upUnpostQ: 'إلغاء ترحيل {n} فاتورة من الرفع {id}؟',
     p_invupload: 'رفع فواتير مجمعة', s_invupload: 'رفع فواتير لعدة عملاء من ملف Excel حسب قالب رفع محفوظ: اختر القالب ← ارفع الملف ← راجع ← احفظ.',
     upStep1: 'اختر قالب الرفع', upStep2: 'ارفع ملف الفواتير', upStep3: 'المراجعة والحفظ', upTemplate: 'قالب الرفع', upStdTpl: 'القالب القياسي',
     upDownload: 'تنزيل ملف القالب', upNewTpl: 'قالب جديد', upRows: 'سطر', upMapTitle: 'ربط أعمدة الملف بالحقول (يمكن تعديله)', upNotInFile: '— غير موجود في الملف —',
@@ -301,7 +305,7 @@ const I18N = {
     passwordHint: 'Leave empty to keep the current password', pagesN: '{n} pages', day: 'days',
     settingsSaved: 'Settings saved',
     err_OUTDATED: 'Code.gs in Apps Script is out of date: replace it with the new version, save (Ctrl+S), then Deploy → Manage deployments → Edit → New version.',
-    permTitle: 'Permissions by page', pageCol: 'Page', perm_view: 'View', perm_add: 'Add', perm_edit: 'Edit', perm_delete: 'Delete', perm_post: 'Post',
+    permTitle: 'Permissions by page', pageCol: 'Page', perm_view: 'View', perm_add: 'Add', perm_edit: 'Edit', perm_delete: 'Delete', perm_post: 'Post', perm_unpost: 'Unpost',
     permHint: 'Ticking any action also ticks “View”. Report pages are view-only. Administrators have every permission.',
     changePw: 'Change password', curPw: 'Current password', newPw: 'New password', confirmPw: 'Confirm new password',
     pwChanged: 'Password changed', pwMismatch: 'Passwords do not match', err_WRONG_PASSWORD: 'Current password is wrong',
@@ -354,6 +358,10 @@ const I18N = {
     iaPickInvoice: 'Choose the customer and the original invoice', iaDebitNote: 'Debit note — invoice increase', iaCreditNote: 'Credit note — invoice decrease',
     iaSummary: 'Effect on the invoice', iaBefore: 'Invoice net before adjustment', iaAfter: 'Invoice net after adjustment',
     err_REASON_REQUIRED: 'Enter the reason for the adjustment', err_ADJ_TOO_BIG: 'The decrease is larger than the invoice net', err_INVOICE_NOT_FOUND: 'Original invoice not found or not posted',
+    unpostSelected: 'Unpost selected', deleteSelected: 'Delete selected', selectAll: 'Select all', selectRows: 'Select at least one row',
+    bulkDeleteQ: 'Delete {n} selected row(s)? (a multi-customer receipt is deleted as a whole)', bulkUnpostQ: 'Unpost {n} selected row(s)? They go back to draft and stop affecting balances.',
+    deletedN: '{n} deleted', skippedRows: 'Skipped', skip_posted: '{n} posted (only the admin can delete)', skip_linked: '{n} invoice(s) linked to receipts or invoice adjustments',
+    skip_batch: '{n} from account adjustments (use their page)', skip_state: '{n} not posted', upUnpostQ: 'Unpost {n} invoice(s) of upload {id}?',
     p_invupload: 'Bulk invoice upload', s_invupload: 'Upload invoices for many customers from an Excel file using a saved upload template: choose template → upload → review → save.',
     upStep1: 'Choose the upload template', upStep2: 'Upload the invoices file', upStep3: 'Review and save', upTemplate: 'Upload template', upStdTpl: 'Standard template',
     upDownload: 'Download template file', upNewTpl: 'New template', upRows: 'rows', upMapTitle: 'File columns → fields (you can change it)', upNotInFile: '— not in the file —',
@@ -477,11 +485,11 @@ const monthStart = () => today().slice(0, 8) + '01';
 const yearStart = () => today().slice(0, 5) + '01-01';
 /** Actions available per page in the permissions matrix (same list as PAGE_ACTIONS in Code.gs). */
 const PAGE_ACTS = {
-  customers: ['add', 'edit', 'delete'], transactions: ['add', 'edit', 'delete', 'post'], receipts: ['add', 'edit', 'delete', 'post'],
+  customers: ['add', 'edit', 'delete'], transactions: ['add', 'edit', 'delete', 'post', 'unpost'], receipts: ['add', 'edit', 'delete', 'post', 'unpost'],
   groups: ['add', 'edit', 'delete'], followup: ['add', 'edit', 'delete'], currencies: ['add', 'edit', 'delete'], import: ['add', 'delete'],
-  adjustments: ['add', 'edit', 'delete', 'post'], invupload: ['add', 'delete', 'post']
+  adjustments: ['add', 'edit', 'delete', 'post'], invupload: ['add', 'delete', 'post', 'unpost']
 };
-const ACTIONS = ['add', 'edit', 'delete', 'post'];
+const ACTIONS = ['add', 'edit', 'delete', 'post', 'unpost'];
 /** Can the user do `a` (add/edit/delete/post) on `page` (default: the page on screen)? */
 const can = (a, page) => {
   const u = S.user;
@@ -491,6 +499,12 @@ const can = (a, page) => {
   if (u.perms) return !!(u.perms[page] && u.perms[page].indexOf(a) > -1);
   return !!u['can' + a[0].toUpperCase() + a.slice(1)]; // users created before per-page permissions
 };
+/** A row gets a selection box when at least one bulk action applies to it. */
+const canSelect = r => r.postStatus === 'Draft' ? can('post') || can('delete') : can('unpost') || (S.user.isAdmin && can('delete'));
+/** Bulk buttons for a list page (post / unpost / delete the selected rows). */
+const bulkBtns = () => [can('post') && btn('postSelected', '⇪ ' + t('postSelected'), 'button-ghost'),
+  can('unpost') && btn('unpostSelected', '↺ ' + t('unpostSelected'), 'button-ghost'),
+  can('delete') && btn('deleteSelected', '🗑 ' + t('deleteSelected'), 'button-ghost danger')];
 const hasPage = p => S.user && (p === 'messages' || S.user.pages.indexOf(p) > -1);
 const groupName = id => { const g = S.lookups.groups.find(x => x.id === id); return g ? g.name : (id || ''); };
 const collectorName = u => { if (!u) return t('unassigned'); const c = S.lookups.collectors.find(x => x.username === u); return c ? c.name : u; };
@@ -876,7 +890,7 @@ function table(view, cols, rows, o) {
     }).join('') +
     (o.actions ? `<td class="actions-cell" data-label=""><div class="row-actions">${o.actions(r, i)}</div></td>` : '') +
     '</tr>').join('');
-  return `<div class="table-wrap"><table class="cards" data-view="${view}"><thead><tr>${o.select ? '<th></th>' : ''}${th}${o.actions ? '<th></th>' : ''}</tr></thead>
+  return `<div class="table-wrap"><table class="cards" data-view="${view}"><thead><tr>${o.select ? `<th class="actions-cell"><label class="check" title="${t('selectAll')}"><input type="checkbox" data-selall></label></th>` : ''}${th}${o.actions ? '<th></th>' : ''}</tr></thead>
     <tbody>${body}</tbody>${o.foot ? `<tfoot>${o.foot}</tfoot>` : ''}</table></div>`;
 }
 
@@ -983,7 +997,7 @@ const LISTS = {
       { k: 'balance', l: t('runBalance'), num: true, f: (v, r) => r.postStatus === 'Draft' ? '—' : numCell(v) },
       { k: 'payMethod', l: t('f_payMethod'), f: v => v ? pill(t(v), 'info') : '', x: r => r.payMethod ? t(r.payMethod) : '' },
       { k: 'postStatus', l: t('f_postStatus'), f: statusPill, x: r => t(r.postStatus) }],
-    select: r => can('post') && r.postStatus === 'Draft' && !r.batchId,
+    select: r => !r.batchId && canSelect(r),
     actions: r => {
       const dlv = +r.debitMST > 0 && r.type !== 'Invoice adjustment' && can('edit') ? `<button data-act="rowDelivery" title="${t('setDelivery')}">📦</button>` : '';
       if (r.batchId) return dlv + (hasPage('adjustments') ? `<button data-act="openAdj" data-id="${esc(r.batchId)}" title="${t('openAdj')}">⚖</button>` : '');
@@ -993,7 +1007,7 @@ const LISTS = {
         ? `<button data-act="rowInvAdj" title="${t('invAdj')}">±</button>` : isAdj ? `<button data-act="rowIaPrint" title="${t('print')}">🖨</button>` : '';
       return dlv + ia + (draft && (r.payMethod ? hasPage('receipts') && can('edit', 'receipts') : can('edit')) ? `<button data-act="rowEdit" title="${t('edit')}">✎</button>` : '') +
         (draft && can('post') ? `<button data-act="rowPost" title="${t('post')}">⇪</button>` : '') +
-        (!draft && S.user.isAdmin ? `<button data-act="rowUnpost" title="${t('unpost')}">↺</button>` : '') +
+        (!draft && can('unpost') ? `<button data-act="rowUnpost" title="${t('unpost')}">↺</button>` : '') +
         ((draft || S.user.isAdmin) && can('delete') ? `<button data-act="rowDelete" title="${t('del')}">🗑</button>` : '');
     }
   },
@@ -1010,13 +1024,13 @@ const LISTS = {
       { k: 'chequeNo', l: t('f_chequeNo') }, { k: 'chequeDate', l: t('f_chequeDate') }, { k: 'bankName', l: t('f_bankName') }, { k: 'payRef', l: t('f_payRef') },
       { k: 'allocText', l: t('allocText'), cls: 'clip' }, { k: 'collectedBy', l: t('f_collectedBy') },
       { k: 'postStatus', l: t('f_postStatus'), f: statusPill, x: r => t(r.postStatus) }],
-    select: r => can('post') && r.postStatus === 'Draft',
+    select: canSelect,
     actions: r => {
       const draft = r.postStatus === 'Draft';
       return (draft && r.payMethod && can('edit') ? `<button data-act="rowEdit" title="${t('edit')}">✎</button>` : '') +
         (r.payMethod ? `<button data-act="rowReceipt" title="${t('printReceipt')}">🖨</button>` : '') +
         (draft && can('post') ? `<button data-act="rowPost" title="${t('post')}">⇪</button>` : '') +
-        (!draft && S.user.isAdmin ? `<button data-act="rowUnpost" title="${t('unpost')}">↺</button>` : '') +
+        (!draft && can('unpost') ? `<button data-act="rowUnpost" title="${t('unpost')}">↺</button>` : '') +
         ((draft || S.user.isAdmin) && can('delete') ? `<button data-act="rowDelete" title="${t('del')}">🗑</button>` : '');
     }
   },
@@ -1422,6 +1436,7 @@ function upLogTable() {
     { k: 'total', l: t('invTotal') + ' ' + localCur(), num: true }, { k: 'status', l: t('f_postStatus'), f: stPill }], rows, {
     sortable: false,
     actions: r => (r.draft && can('post') ? `<button data-act="upPostBatch" title="${t('post')}">⇪</button>` : '') +
+      (r.posted && can('unpost') ? `<button data-act="upUnpostBatch" title="${t('unpost')}">↺</button>` : '') +
       (r.active && can('delete') && (!r.posted || S.user.isAdmin) ? `<button data-act="upDelBatch" title="${t('del')}">🗑</button>` : '')
   });
 }
@@ -1838,7 +1853,7 @@ const VIEWS = {
   },
 
   transactions() {
-    setContent(heading('transactions', [can('post') && btn('postSelected', '⇪ ' + t('postSelected'), 'button-ghost'),
+    setContent(heading('transactions', [...bulkBtns(),
       can('add') && btn('invAdj', '± ' + t('invAdj'), 'button-ghost'),
       can('add') && btn('invBatch', '📥 ' + t('invBatch'), 'button-ghost'),
       can('add') && btn('newTx', '＋ ' + t('addTransaction')), exportBtn(), btn('print', '🖨 ' + t('print'), 'button-ghost')]) + listBlock('transactions'));
@@ -1857,7 +1872,7 @@ const VIEWS = {
   },
 
   receipts() {
-    setContent(heading('receipts', [can('post') && btn('postSelected', '⇪ ' + t('postSelected'), 'button-ghost'),
+    setContent(heading('receipts', [...bulkBtns(),
       can('add') && btn('newReceipt', '⊕ ' + t('collect')), exportBtn(), btn('print', '🖨 ' + t('print'), 'button-ghost')]) +
       `<section class="stats four" id="recStats"></section>` + listBlock('receipts'));
     loadList('receipts');
@@ -3130,6 +3145,11 @@ const ACT = {
     if (!confirm(t('upPostQ', { id: row.id, n: NI.format(row.draft) }))) return;
     const n = await call('postInvoiceUpload', row.id); toast(t('postedN', { n })); loadUploadPage();
   },
+  async upUnpostBatch(el) {
+    const { row } = rowOf(el);
+    if (!confirm(t('upUnpostQ', { id: row.id, n: NI.format(row.posted) }))) return;
+    bulkToast('unpost', await call('unpostInvoiceUpload', row.id)); loadUploadPage();
+  },
   async upDelBatch(el) {
     const { row } = rowOf(el);
     if (!confirm(t('upDelQ', { id: row.id, n: NI.format(row.active) }))) return;
@@ -3193,10 +3213,12 @@ const ACT = {
   async rowUnpost(el) { const { view, row } = rowOf(el); const n = await call('postTransactions', [row.rowId], true, S.view); toast(t('unpostedN', { n })); loadList(view); },
   async postSelected() {
     const ids = $$('[data-sel]:checked').map(i => i.dataset.sel);
-    if (!ids.length) { toast(t('selectDraft'), 'error'); return; }
+    if (!ids.length) { toast(t('selectRows'), 'error'); return; }
     const n = await call('postTransactions', ids, false, S.view);
     toast(t('postedN', { n })); loadList(S.view);
   },
+  unpostSelected: () => bulkSelected('unpost'),
+  deleteSelected: () => bulkSelected('delete'),
   odTab(el) { S.rep.overdue.tab = el.dataset.tab; runReport(); },
   repTab(el) { S.rep[S.view].tab = el.dataset.tab; runReport(); },
   perfList(el) {
@@ -3235,6 +3257,19 @@ const ACT = {
   }
 };
 
+/** Unpost / delete the checked rows, then report what was skipped and why. */
+async function bulkSelected(action) {
+  const ids = $$('[data-sel]:checked').map(i => i.dataset.sel);
+  if (!ids.length) { toast(t('selectRows'), 'error'); return; }
+  if (!confirm(t(action === 'delete' ? 'bulkDeleteQ' : 'bulkUnpostQ', { n: NI.format(ids.length) }))) return;
+  const r = await call('bulkTransactions', ids, action, S.view);
+  bulkToast(action, r);
+  loadList(S.view);
+}
+function bulkToast(action, r) {
+  const sk = Object.keys(r.skipped || {}).filter(k => r.skipped[k]).map(k => t('skip_' + k, { n: NI.format(r.skipped[k]) }));
+  toast(t(action === 'delete' ? 'deletedN' : 'unpostedN', { n: NI.format(r.done) }) + (sk.length ? ' — ' + t('skippedRows') + ': ' + sk.join('، ') : ''), sk.length && !r.done ? 'error' : undefined);
+}
 function rowOf(el) {
   const tbl = el.closest('table'), tr = el.closest('tr');
   const view = tbl.dataset.view;
@@ -3295,6 +3330,11 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'invFile') { readInvoiceFile(e.target.files[0]); return; }
+  if (e.target.matches('input[data-selall]')) {
+    const on = e.target.checked;
+    $$('input[data-sel]', e.target.closest('table')).forEach(i => { i.checked = on; });
+    return;
+  }
   if (e.target.id === 'upFile') { readUploadFile(e.target.files[0]); return; }
   if (e.target.id === 'upTpl') { UP.tplId = e.target.value; if (UP.buf) upParse(true); else renderUpload(); return; }
   if (e.target.dataset && e.target.dataset.upmap) { UP.map[e.target.dataset.upmap] = e.target.value; renderUpMap(); upCheck(); return; }

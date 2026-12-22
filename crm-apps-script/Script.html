@@ -2,7 +2,7 @@
 /* ═══════════════════════════ CRM Console — client ═══════════════════════════ */
 
 /** Must match APP_VERSION in Code.gs. */
-const CLIENT_VERSION = '24';
+const CLIENT_VERSION = '25';
 
 // ───────── Translations (Arabic default, English toggle) ─────────
 const I18N = {
@@ -28,7 +28,7 @@ const I18N = {
     dv_rate: 'نسبة التسليم في المدة', dv_undeliveredAmt: 'قيمة غير المسلّم', dv_withinN: 'خلال {n} يوم', dv_afterDueHint: 'تاريخ التسليم بعد تاريخ الاستحقاق', dv_paidN: 'فاتورة مسددة',
     dv_bandsTitle: 'توزيع الفواتير حسب مدة التسليم', dv_b0: '0 - 3 أيام', dv_b1: '4 - 7 أيام', dv_b2: '8 - 15 يومًا', dv_b3: '16 - 30 يومًا', dv_b4: 'أكثر من 30 يومًا', dv_bNone: 'لم تُسلّم بعد',
     dv_rule: 'أيام التسليم = تاريخ التسليم − التاريخ (حقل «التاريخ» في الحركة = تاريخ الفاتورة؛ وللفواتير غير المسلّمة: حتى اليوم). المدة المستهدفة {n} يوم. أيام السداد = تاريخ السداد الكامل − تاريخ التسليم.',
-    dv_none: 'لا توجد فواتير مرحّلة في الفترة.', DeliveryTargetDays: 'المدة المستهدفة لتسليم الفواتير (يوم)',
+    dv_none: 'لا توجد فواتير مرحّلة في الفترة.', dv_oldestPending: 'أقدم الفواتير غير المسلّمة', DeliveryTargetDays: 'المدة المستهدفة لتسليم الفواتير (يوم)',
     s_opening: 'متابعة سداد الأرصدة الافتتاحية عبر السنوات: ما حُصّل منها وفي أي سنة، والمتبقي ومدة بقائه (من تاريخ الرصيد الافتتاحي).',
     ob_year: 'سنة الرصيد', ob_status: 'الحالة', ob_open: 'غير مسدد', ob_paid: 'مسدد بالكامل', ob_total: 'الأرصدة الافتتاحية', ob_collected: 'المحصل منها',
     ob_remaining: 'المتبقي', ob_rate: 'نسبة التحصيل', ob_avgAge: 'متوسط عمر المتبقي', ob_years: 'سنة', ob_age: 'العمر', ob_byYear: 'حسب سنة الرصيد الافتتاحي',
@@ -246,7 +246,7 @@ const I18N = {
     dv_rate: 'On-time delivery rate', dv_undeliveredAmt: 'Undelivered value', dv_withinN: 'within {n} days', dv_afterDueHint: 'delivery date after the due date', dv_paidN: 'invoices paid',
     dv_bandsTitle: 'Invoices by days to deliver', dv_b0: '0 - 3 days', dv_b1: '4 - 7 days', dv_b2: '8 - 15 days', dv_b3: '16 - 30 days', dv_b4: 'Over 30 days', dv_bNone: 'Not delivered yet',
     dv_rule: 'Days to deliver = delivery date − date (the transaction "Date" field = invoice date; undelivered: until today). Target {n} days. Days to pay = full payment date − delivery date.',
-    dv_none: 'No posted invoices in the period.', DeliveryTargetDays: 'Target days to deliver invoices',
+    dv_none: 'No posted invoices in the period.', dv_oldestPending: 'Oldest undelivered invoices', DeliveryTargetDays: 'Target days to deliver invoices',
     s_opening: 'Follow opening balances across the years: what was collected and in which year, what is left and for how long (from the opening balance date).',
     ob_year: 'Balance year', ob_status: 'Status', ob_open: 'Unpaid', ob_paid: 'Fully paid', ob_total: 'Opening balances', ob_collected: 'Collected',
     ob_remaining: 'Remaining', ob_rate: 'Collection rate', ob_avgAge: 'Average age of remaining', ob_years: 'yr', ob_age: 'Age', ob_byYear: 'By opening-balance year',
@@ -952,6 +952,38 @@ function permSummary(r) {
 const SETTING_INPUTS = ['AppName', 'CompanyName', 'CompanyAddress', 'CompanyPhone', 'CompanyEmail', 'SessionMinutes', 'DeliveryTargetDays'];
 const SETTING_TEXTS = ['BankDetails', 'StatementNote'];
 /** Dashboard block: opening-balance collection delay across the years. */
+function dashDelivery(d) {
+  const v = d.delivery;
+  if (!v || !v.totals.count) return '';
+  const T = v.totals, pct = x => `<span dir="ltr">${NI.format(x)}%</span>`;
+  const dd = x => `<span dir="ltr">${NI.format(x)}</span> ${t('day')}`;
+  const rateCell = x => `<div class="rate">${pct(x)}<div class="meter"><i style="width:${Math.min(100, x)}%;background:var(--${x >= 80 ? 'green' : x >= 50 ? 'amber' : 'red'})"></i></div></div>`;
+  const more = hasPage('delivery') ? `<button class="section-action" data-go="delivery">${t('details')}</button>` : '';
+  const bands = ['b0', 'b1', 'b2', 'b3', 'b4', 'bNone'], colors = ['green', 'green', 'amber', 'orange', 'red', 'subtle'];
+  return `<section class="section dual">
+        <article class="panel">
+          <div class="section-head"><h2 class="section-title">📦 ${t('p_delivery')} <small class="muted">${esc(v.from.slice(0, 4))}</small></h2>${more}</div>
+          <div class="mini-stats ob-mini">
+            <div><span>${t('dv_rate')}</span><b class="${T.onTimeRate >= 80 ? 'pos' : 'neg'}">${pct(T.onTimeRate)}</b><small>${NI.format(T.onTime)} / ${NI.format(T.count)} · ${t('dv_withinN', { n: NI.format(v.target) })}</small></div>
+            <div><span>${t('dv_avgDlv')}</span><b>${dd(T.avgDlv)}</b><small>${t('dv_maxDlv')}: ${NI.format(T.maxDlv)}</small></div>
+            <div><span>${t('dv_undelivered')}</span><b class="neg">${NI.format(T.undelivered)}</b><small dir="ltr">${money(T.undeliveredAmt)}</small></div>
+            <div><span>${t('dv_afterDue')}</span><b class="neg">${NI.format(T.afterDue)}</b><small>${t('dv_avgPay')}: ${NI.format(T.avgPay)}</small></div></div>
+          <div class="method-bars">${bands.map((b, i) => {
+            const n = v.bands[b], pc = T.count ? Math.round(n / T.count * 100) : 0;
+            return `<div class="mrow"><span>${t('dv_' + b)}</span><div class="meter"><i style="width:${pc}%;background:var(--${colors[i]})"></i></div><b dir="ltr">${NI.format(n)}</b><small>${pc}%</small></div>`;
+          }).join('')}</div>
+        </article>
+        <article class="panel">
+          <div class="section-head"><h2 class="section-title">${t('byCollector')}</h2></div>
+          ${table('dashDlvCol', [{ k: 'collector', l: t('f_collector'), f: x => bdi(collectorName(x)) }, { k: 'count', l: t('dv_count'), num: true, f: x => NI.format(x) },
+            { k: 'undelivered', l: t('dv_undelivered'), num: true, f: x => NI.format(x) }, { k: 'avgDlv', l: t('dv_avgDlv'), num: true, f: dd },
+            { k: 'onTimeRate', l: t('dv_rate'), f: rateCell }], v.collectors, { sortable: false })}
+          ${v.pending.length ? `<h3 class="section-title" style="margin:14px 0 8px;font-size:12px">${t('dv_oldestPending')}</h3>` + table('dashDlvPending', [{ k: 'voucher', l: t('f_voucher') },
+            { k: 'name', l: t('f_name'), f: (x, r) => bdi(x) + ` <small class="muted">${esc(r.account)}</small>` }, { k: 'date', l: t('f_date') },
+            { k: 'dlvDays', l: t('dv_dlvDays'), f: x => daysPill(x) }], v.pending, { click: true, sortable: false }) : ''}
+        </article>
+      </section>`;
+}
 function dashOpening(d, cc) {
   const o = d.opening;
   if (!o || !o.totals.count) return '';
@@ -1850,6 +1882,7 @@ const VIEWS = {
         </article>
       </section>
       ${dashOpening(d, cc)}
+      ${dashDelivery(d)}
       <section class="panel section">
         <div class="section-head"><h2 class="section-title">${t('topCustomers')}</h2>${hasPage('balances') ? `<button class="section-action" data-go="balances">${t('viewAll')}</button>` : ''}</div>
         ${table('dashTop', topCols, d.top, { click: true })}
@@ -3372,7 +3405,7 @@ function rowOf(el) {
 }
 
 // Rows that open the customer 360 drawer when clicked.
-const ROW_CUSTOMER_VIEWS = ['dashObTop', 'opening', 'delivery', 'collectionsDet', 'perfDrawer', 'receipts', 'customers', 'dashTop', 'balances', 'paid', 'overdue', 'overdueCust', 'credit', 'collFlat', 'collDrawer'];
+const ROW_CUSTOMER_VIEWS = ['dashObTop', 'dashDlvPending', 'opening', 'delivery', 'collectionsDet', 'perfDrawer', 'receipts', 'customers', 'dashTop', 'balances', 'paid', 'overdue', 'overdueCust', 'credit', 'collFlat', 'collDrawer'];
 
 document.addEventListener('click', e => {
   const goEl = e.target.closest('[data-go]');

@@ -102,7 +102,7 @@ const PAGE_ACTIONS = {
 const ENTITY_PAGE = { Customers: 'customers', Transactions: 'transactions', CustomerGroups: 'groups', FollowUps: 'followup', Users: 'users', Currencies: 'currencies', Adjustments: 'adjustments' };
 
 /** Must match CLIENT_VERSION in Script.html — a mismatch means Code.gs was not updated/deployed. */
-const APP_VERSION = '24';
+const APP_VERSION = '25';
 function getVersion() { return APP_VERSION; }
 /** Public branding for the sign-in screen (no login needed, nothing sensitive). */
 function getBranding() {
@@ -2422,10 +2422,12 @@ function reportPaidInvoices(token, f) {
  */
 function reportDelivery(token, f) {
   const user = auth_(token, 'delivery');
-  f = f || {};
+  return delivery_(user, f || {});
+}
+function delivery_(user, f, L) {
   const from = f.dateFrom || today_().slice(0, 4) + '-01-01', to = f.dateTo || today_(), asOf = today_() < to ? today_() : to;
   const target = Math.max(0, Math.round(+f.target >= 0 && f.target !== '' && f.target != null ? +f.target : +(getSettings_().DeliveryTargetDays || 7)));
-  const L = ledger_(user, to, f.currency);
+  L = L || ledger_(user, to, f.currency);
   const band = function (r) {
     if (!r.deliveryDate) return 'bNone';
     const d = r.dlvDays;
@@ -2848,7 +2850,11 @@ function getDashboard(token, currency) {
     // Opening-balance collection delay (all years): totals, age bands, per-year summary, top unpaid.
     opening: (function () { const o = openingAging_(user, { asOf: today, obStatus: 'open' }, L);
       return { totals: o.totals, bands: o.bands, years: o.years.map(function (y) { return { year: y.year, count: y.count, open: y.open, amount: y.amount,
-        collected: y.collected, remaining: y.remaining, rate: y.rate }; }), top: o.rows.slice(0, 5) }; })()
+        collected: y.collected, remaining: y.remaining, rate: y.rate }; }), top: o.rows.slice(0, 5) }; })(),
+    // Invoice delivery performance, current year: totals, day bands, collectors, oldest undelivered.
+    delivery: (function () { const v = delivery_(user, { dateFrom: today.slice(0, 4) + '-01-01', dateTo: today }, L);
+      return { from: v.from, to: v.to, target: v.target, totals: v.totals, bands: v.bands, collectors: v.collectors,
+        pending: v.rows.filter(function (r) { return !r.deliveryDate; }).sort(function (a, b) { return b.dlvDays - a.dlvDays; }).slice(0, 5) }; })()
   });
 }
 

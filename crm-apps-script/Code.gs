@@ -89,7 +89,7 @@ const NUMBER_FIELDS = ['amountCur', 'exchange', 'creditMST', 'debitMST', 'credit
 const BOOL_FIELDS = ['isDeleted', 'canAdd', 'canEdit', 'canDelete', 'canPost', 'isCollector', 'active'];
 
 const ALL_PAGES = ['dashboard', 'customers', 'transactions', 'invupload', 'receipts', 'adjustments', 'groups', 'statement', 'balances', 'paid',
-  'overdue', 'opening', 'credit', 'followup', 'collection', 'collections', 'performance', 'currencies', 'import', 'users'];
+  'overdue', 'opening', 'delivery', 'credit', 'followup', 'collection', 'collections', 'performance', 'currencies', 'import', 'users'];
 const PAY_METHODS = ['Cash', 'Cheque', 'Transfer'];
 /** Actions that make sense on each page (permissions matrix). */
 const PAGE_ACTIONS = {
@@ -102,7 +102,7 @@ const PAGE_ACTIONS = {
 const ENTITY_PAGE = { Customers: 'customers', Transactions: 'transactions', CustomerGroups: 'groups', FollowUps: 'followup', Users: 'users', Currencies: 'currencies', Adjustments: 'adjustments' };
 
 /** Must match CLIENT_VERSION in Script.html — a mismatch means Code.gs was not updated/deployed. */
-const APP_VERSION = '22';
+const APP_VERSION = '23';
 function getVersion() { return APP_VERSION; }
 /** Public branding for the sign-in screen (no login needed, nothing sensitive). */
 function getBranding() {
@@ -170,7 +170,7 @@ function setup() {
   }
   const settings = readTable('Settings');
   const defaults = { AppName: 'CRM Console', LocalCurrency: 'SAR', ReportCurrency: 'SAR', ConversionBasis: 'local', CompanyName: 'My Company',
-    LateFallback: 'due',
+    LateFallback: 'due', DeliveryTargetDays: 7,
     CompanyAddress: '', CompanyPhone: '', CompanyEmail: '', BankDetails: '', StatementNote: '', SessionMinutes: 60 };
   const toAdd = Object.keys(defaults).filter(function (k) {
     return !settings.some(function (s) { return s.key === k; });
@@ -2306,7 +2306,8 @@ function today_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
 function customerFilter_(c, f) {
   if (!c) return false;
   if (f.group && c.group !== f.group) return false;
-  if (f.collector && c.collector !== f.collector) return false;
+  if (f.collector === '__none') { if (c.collector) return false; } // unassigned customers
+  else if (f.collector && c.collector !== f.collector) return false;
   if (f.account && c.account !== f.account) return false;
   if (f.status && c.status !== f.status) return false;
   if (f.custCurrency && String(c.currency).toUpperCase() !== String(f.custCurrency).toUpperCase()) return false;
@@ -2410,6 +2411,72 @@ function reportPaidInvoices(token, f) {
   }).sort(function (a, b) { return a.paidDate < b.paidDate ? 1 : -1; });
   const onTime = rows.filter(function (r) { return r.lateDays === 0; }).length;
   return Object.assign(fxInfo_(L.fx), { rows: rows, totals: { amount: sum_(rows, 'amount'), count: rows.length, onTime: onTime, late: rows.length - onTime } });
+}
+
+/**
+ * Invoice delivery performance — compares, for each posted invoice of the period:
+ *   invoice date → delivery date (days to deliver, against the target days) → due date → expected / actual payment date.
+ * Statuses: onTime (delivered within target), lateDlv (delivered after target), pending (not delivered, still within target),
+ *           overdueDlv (not delivered, past target). "afterDue" = delivered (or still undelivered) after the invoice due date.
+ * Grouped by collector to evaluate the collection team.
+ */
+function reportDelivery(token, f) {
+  const user = auth_(token, 'delivery');
+  f = f || {};
+  const from = f.dateFrom || today_().slice(0, 4) + '-01-01', to = f.dateTo || today_(), asOf = today_() < to ? today_() : to;
+  const target = Math.max(0, Math.round(+f.target >= 0 && f.target !== '' && f.target != null ? +f.target : +(getSettings_().DeliveryTargetDays || 7)));
+  const L = ledger_(user, to, f.currency);
+  const band = function (r) {
+    if (!r.deliveryDate) return 'bNone';
+    const d = r.dlvDays;
+    return d <= 3 ? 'b0' : d <= 7 ? 'b1' : d <= 15 ? 'b2' : d <= 30 ? 'b3' : 'b4';
+  };
+  let rows = L.invoices.filter(function (i) {
+    return !isOpening_(i) && i.date >= from && i.date <= to && customerFilter_(L.cmap[i.account], f);
+  }).map(function (i) {
+    const c = L.cmap[i.account], delivered = !!i.deliveryDate;
+    const dlvDays = Math.max(0, daysBetween_(i.date, delivered ? i.deliveryDate : asOf));
+    const status = delivered ? (dlvDays <= target ? 'onTime' : 'lateDlv') : (dlvDays <= target ? 'pending' : 'overdueDlv');
+    const dueGap = i.dueDate ? daysBetween_(i.dueDate, delivered ? i.deliveryDate : asOf) : null; // > 0 = after the due date
+    const paid = i.remaining <= 0.005 && !!i.paidDate, exp = expOut_(i.expDate);
+    const lateBasis = i.basis !== 'none' && i.basis !== 'other' && exp;
+    const r = {
+      account: i.account, name: c.name, collector: c.collector, voucher: i.voucher, amount: i.amount, remaining: i.remaining,
+      date: i.date, deliveryDate: i.deliveryDate || '', dueDate: i.dueDate || '', expDate: exp, paidDate: paid ? i.paidDate : '',
+      dlvDays: dlvDays, status: status, afterDue: dueGap !== null && dueGap > 0 ? dueGap : 0,
+      payDays: delivered && paid ? Math.max(0, daysBetween_(i.deliveryDate, i.paidDate)) : '',
+      payLate: lateBasis ? Math.max(0, daysBetween_(exp, paid ? i.paidDate : asOf)) : 0
+    };
+    r.band = band(r);
+    return r;
+  });
+  if (f.dlvStatus === 'delivered') rows = rows.filter(function (r) { return r.deliveryDate; });
+  else if (f.dlvStatus === 'undelivered') rows = rows.filter(function (r) { return !r.deliveryDate; });
+  else if (f.dlvStatus === 'afterDue') rows = rows.filter(function (r) { return r.afterDue > 0; });
+  else if (f.dlvStatus) rows = rows.filter(function (r) { return r.status === f.dlvStatus; });
+  rows.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : String(a.voucher) < String(b.voucher) ? 1 : -1; });
+  const agg = function (list) {
+    const dl = list.filter(function (r) { return r.deliveryDate; }), pd = list.filter(function (r) { return r.payDays !== ''; });
+    const avg = function (a, k) { return a.length ? Math.round(sum_(a, k) / a.length * 10) / 10 : 0; };
+    const cnt = function (st) { return list.filter(function (r) { return r.status === st; }).length; };
+    const o = {
+      count: list.length, amount: round2_(sum_(list, 'amount')), delivered: dl.length, undelivered: list.length - dl.length,
+      onTime: cnt('onTime'), lateDlv: cnt('lateDlv'), pending: cnt('pending'), overdueDlv: cnt('overdueDlv'),
+      afterDue: list.filter(function (r) { return r.afterDue > 0; }).length,
+      undeliveredAmt: round2_(sum_(list.filter(function (r) { return !r.deliveryDate; }), 'amount')),
+      avgDlv: avg(dl, 'dlvDays'), maxDlv: list.reduce(function (m, r) { return Math.max(m, r.dlvDays); }, 0),
+      paid: pd.length, avgPay: avg(pd, 'payDays'), paidOnTime: pd.filter(function (r) { return r.payLate === 0; }).length
+    };
+    o.onTimeRate = list.length ? Math.round(o.onTime / list.length * 1000) / 10 : 0;
+    return o;
+  };
+  const byCol = {};
+  rows.forEach(function (r) { (byCol[r.collector || ''] = byCol[r.collector || ''] || []).push(r); });
+  const collectors = Object.keys(byCol).map(function (k) { return Object.assign({ collector: k }, agg(byCol[k])); })
+    .sort(function (a, b) { return a.onTimeRate - b.onTimeRate || b.count - a.count; });
+  const bands = { b0: 0, b1: 0, b2: 0, b3: 0, b4: 0, bNone: 0 };
+  rows.forEach(function (r) { bands[r.band]++; });
+  return Object.assign(fxInfo_(L.fx), { from: from, to: to, asOf: asOf, target: target, rows: rows, collectors: collectors, bands: bands, totals: agg(rows) });
 }
 
 /**

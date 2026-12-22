@@ -2,7 +2,7 @@
 /* ═══════════════════════════ CRM Console — client ═══════════════════════════ */
 
 /** Must match APP_VERSION in Code.gs. */
-const CLIENT_VERSION = '19';
+const CLIENT_VERSION = '20';
 
 // ───────── Translations (Arabic default, English toggle) ─────────
 const I18N = {
@@ -169,7 +169,10 @@ const I18N = {
     invTemplate: 'تنزيل النموذج', invValid: 'صالحة', invInvalid: 'بها أخطاء', invPostNow: 'ترحيل الفواتير مباشرة', invSaveN: 'حفظ {n} فاتورة',
     invSaved: 'تم حفظ {n} فاتورة', invSkipped: 'وتجاهل {n} سطر به أخطاء', invNoRows: 'الملف فارغ أو لا يحتوي على أعمدة معروفة', line: 'السطر', rowStatus: 'الحالة',
     ie_noAccount: 'رقم العميل فارغ', ie_unknownCustomer: 'عميل غير معروف', ie_noVoucher: 'رقم الفاتورة فارغ', ie_voucherExists: 'رقم الفاتورة مسجل مسبقاً لهذا العميل',
-    ie_voucherRepeated: 'مكرر في الملف', ie_badDate: 'تاريخ غير صالح', ie_noAmount: 'المبلغ غير صالح', ie_noRate: 'لا يوجد سعر صرف للعملة',
+    ie_voucherRepeated: 'مكرر في الملف', ie_repeatMismatch: 'نفس رقم الفاتورة بتاريخ أو عملة مختلفة', ie_invoiceLineError: 'سطر آخر من الفاتورة به خطأ',
+    invMergedInto: 'سطر من فاتورة السطر {n}', invOfLines: 'فاتورة من {n} أسطر = {a}', invMergedN: '{n} سطر دُمج في فواتيره', invAutoNo: 'رقم تلقائي',
+    upAutoVoucher: 'رقم الفاتورة الفارغ', upAvNo: 'خطأ (الرقم إلزامي)', upAvYes: 'ترقيم تلقائي UPI-000001',
+    upMultiHint: 'يمكن رفع أكثر من فاتورة لنفس العميل. الأسطر التي لها نفس العميل ونفس رقم الفاتورة تُدمج في فاتورة واحدة (تُجمع المبالغ).', ie_badDate: 'تاريخ غير صالح', ie_noAmount: 'المبلغ غير صالح', ie_noRate: 'لا يوجد سعر صرف للعملة',
     lateInvoicesOnly: 'التأخير يُحسب للفواتير فقط؛ الرصيد الافتتاحي والسداد والتسويات لا تدخل في المتأخرات.',
     postedBy: 'رحّلها', adjNo: 'رقم الحركة', adjDate: 'تاريخ الحركة', adjDesc: 'البيان', adjLines: 'السطور', lineNo: 'م', newAdj: 'تسوية جديدة',
     addLine: 'إضافة سطر', editAdj: 'تعديل التسوية', viewAdj: 'عرض التسوية', adjTotals: 'الإجمالي', adjDiff: 'الفرق (مدين − دائن)',
@@ -369,7 +372,10 @@ const I18N = {
     invTemplate: 'Download template', invValid: 'Valid', invInvalid: 'With errors', invPostNow: 'Post the invoices now', invSaveN: 'Save {n} invoice(s)',
     invSaved: '{n} invoice(s) saved', invSkipped: '{n} row(s) with errors skipped', invNoRows: 'The file is empty or has no known columns', line: 'Line', rowStatus: 'Status',
     ie_noAccount: 'Customer account is empty', ie_unknownCustomer: 'Unknown customer', ie_noVoucher: 'Invoice number is empty', ie_voucherExists: 'Invoice number already exists for this customer',
-    ie_voucherRepeated: 'Repeated in the file', ie_badDate: 'Invalid date', ie_noAmount: 'Invalid amount', ie_noRate: 'No exchange rate for the currency',
+    ie_voucherRepeated: 'Repeated in the file', ie_repeatMismatch: 'Same invoice number with a different date or currency', ie_invoiceLineError: 'Another line of this invoice has an error',
+    invMergedInto: 'line of the invoice on line {n}', invOfLines: 'invoice of {n} lines = {a}', invMergedN: '{n} line(s) merged into their invoices', invAutoNo: 'auto number',
+    upAutoVoucher: 'Empty invoice number', upAvNo: 'Error (number required)', upAvYes: 'Auto number UPI-000001',
+    upMultiHint: 'You can upload several invoices for the same customer. Lines with the same customer and invoice number are merged into one invoice (amounts added).', ie_badDate: 'Invalid date', ie_noAmount: 'Invalid amount', ie_noRate: 'No exchange rate for the currency',
     lateInvoicesOnly: 'Lateness applies to invoices only; opening balances, payments and adjustments are never overdue.',
     postedBy: 'Posted by', adjNo: 'Entry no.', adjDate: 'Entry date', adjDesc: 'Description', adjLines: 'Lines', lineNo: '#', newAdj: 'New adjustment',
     addLine: 'Add line', editAdj: 'Edit adjustment', viewAdj: 'View adjustment', adjTotals: 'Total', adjDiff: 'Difference (debit − credit)',
@@ -1350,7 +1356,9 @@ function invMapRow(r) {
 }
 // ───────── Bulk invoice upload page (several customers, chosen Excel template) ─────────
 const UP_FIELDS = ['account', 'voucher', 'date', 'dueDate', 'deliveryDate', 'amount', 'currency', 'exchange', 'description'];
-const UP_REQ = ['account', 'voucher', 'date', 'amount'];
+const UP_REQ_ALL = ['account', 'voucher', 'date', 'amount'];
+let UP_REQ = UP_REQ_ALL;
+const upReq = tpl => UP_REQ_ALL.filter(f => !(f === 'voucher' && upOpt(tpl, 'autoVoucher')));
 const UP = { data: null, tplId: 'std', buf: null, fileName: '', raw: null, heads: [], map: {}, rows: [], check: null };
 const upFieldLbl = f => t({ account: 'f_account', voucher: 'upInvNo', date: 'upInvDate', dueDate: 'f_dueDate', deliveryDate: 'f_deliveryDate',
   amount: 'amount', currency: 'f_currency', exchange: 'f_exchange', description: 'f_description' }[f]);
@@ -1368,6 +1376,7 @@ async function loadUploadPage() {
 }
 function renderUpload() {
   const tpl = upTpl(), canAdd = can('add'), canDel = can('delete');
+  UP_REQ = upReq(tpl);
   const dOrder = { auto: t('upDateAuto'), dmy: t('upDateDmy'), mdy: t('upDateMdy') };
   $('#upBody').innerHTML = `
     <section class="panel section">
@@ -1383,10 +1392,12 @@ function renderUpload() {
       <p class="subtitle" style="margin-top:8px">${t('upHeaderRow')}: <b>${NI.format(upOpt(tpl, 'headerRow') || 1)}</b> · ${t('upDateOrder')}: <b>${dOrder[upOpt(tpl, 'dateOrder') || 'auto']}</b>
         · ${t('upDefCurrency')}: <b>${esc(upOpt(tpl, 'currency') || t('upCustCurrency'))}</b>
         · ${t('upDeliveryDefault')}: <b>${t(upOpt(tpl, 'deliveryDefault') === 'date' ? 'upDlvDate' : 'upDlvEmpty')}</b>
+        · ${t('upAutoVoucher')}: <b>${t(upOpt(tpl, 'autoVoucher') ? 'upAvYes' : 'upAvNo')}</b>
         ${upOpt(tpl, 'description') ? ' · ' + t('upDefDesc') + ': <b>' + esc(upOpt(tpl, 'description')) + '</b>' : ''}</p>
     </section>
     <section class="panel section">
       <div class="section-head"><h2 class="section-title">② ${t('upStep2')}</h2>${UP.fileName ? `<span class="badge blue">${esc(UP.fileName)} · ${NI.format((UP.raw || []).length)} ${t('upRows')}</span>` : ''}</div>
+      <p class="subtitle" style="margin:0 0 10px">ℹ ${t('upMultiHint')}</p>
       <label class="field">${t('chooseFile')}<input type="file" id="upFile" accept=".xlsx,.xls,.csv"></label>
       <div id="upMap"></div>
     </section>
@@ -1460,6 +1471,7 @@ function upBuildRows() {
     return o;
   }).filter(Boolean);
 }
+const upMeta = () => { const tpl = upTpl(); return { page: 'invupload', dateOrder: upOpt(tpl, 'dateOrder'), autoVoucher: !!upOpt(tpl, 'autoVoucher'), headerRow: upOpt(tpl, 'headerRow') || 1 }; };
 async function upCheck() {
   const box = $('#upPrev'), b = $('#upSave'); if (!box) return;
   b.disabled = true; UP.check = null;
@@ -1468,7 +1480,7 @@ async function upCheck() {
   UP.rows = upBuildRows();
   if (!UP.rows.length) { box.innerHTML = `<div class="panel notice danger">⛔ ${t('invNoRows')}</div>`; return; }
   box.innerHTML = `<div class="skeleton">${t('loading')}</div>`;
-  const c = await call('saveInvoiceBatch', UP.rows, false, true, { page: 'invupload', dateOrder: upOpt(upTpl(), 'dateOrder') });
+  const c = await call('saveInvoiceBatch', UP.rows, false, true, upMeta());
   if (!$('#upPrev')) return;
   UP.check = c;
   box.innerHTML = invPreviewHtml(c);
@@ -1478,8 +1490,8 @@ async function upSave() {
   const b = $('#upSave'); b.disabled = true;
   const tpl = upTpl(), post = !!($('#upPost') && $('#upPost').checked);
   try {
-    const r = await call('saveInvoiceBatch', UP.rows, post, false, { page: 'invupload', template: tpl.name, fileName: UP.fileName, dateOrder: upOpt(tpl, 'dateOrder') });
-    toast(t('upSaved', { n: NI.format(r.saved), id: r.uploadId }) + (r.skipped ? ' — ' + t('invSkipped', { n: NI.format(r.skipped) }) : ''));
+    const r = await call('saveInvoiceBatch', UP.rows, post, false, Object.assign(upMeta(), { template: tpl.name, fileName: UP.fileName }));
+    toast(t('upSaved', { n: NI.format(r.saved), id: r.uploadId }) + (r.merged ? ' — ' + t('invMergedN', { n: NI.format(r.merged) }) : '') + (r.skipped ? ' — ' + t('invSkipped', { n: NI.format(r.skipped) }) : ''));
     Object.assign(UP, { buf: null, fileName: '', raw: null, heads: [], map: {}, rows: [], check: null }); // the same file is not uploaded twice by mistake
     loadUploadPage();
   } catch (e) { b.disabled = false; }
@@ -1494,14 +1506,15 @@ function openTplEditor(tpl, from) {
       <label class="field"><span>${t('upTplName')} <span class="req">*</span></span><input name="name" required value="${esc(S.tplEdit ? tpl.name : '')}"></label>
       <h3 class="section-title" style="margin:6px 0 0;font-size:12px">${t('upTplCols')}</h3>
       <div class="form-grid">${UP_FIELDS.map(f => `<label class="field"><span>${upFieldLbl(f)}${UP_REQ.indexOf(f) > -1 ? ' <span class="req">*</span>' : ''}</span>
-        <input name="m_${f}" value="${esc((src.mapping || {})[f] || '')}" placeholder="${esc((INV_COLS.find(c => c[0] === f) || [])[1] || '')}" ${UP_REQ.indexOf(f) > -1 ? 'required' : ''}></label>`).join('')}</div>
+        <input name="m_${f}" value="${esc((src.mapping || {})[f] || '')}" placeholder="${esc((INV_COLS.find(c => c[0] === f) || [])[1] || '')}" ${UP_REQ.indexOf(f) > -1 && f !== 'voucher' ? 'required' : ''}></label>`).join('')}</div>
       <h3 class="section-title" style="margin:6px 0 0;font-size:12px">${t('upTplOpts')}</h3>
       <div class="form-grid">
         <label class="field">${t('upHeaderRow')}<input name="headerRow" type="number" min="1" max="50" value="${esc(o.headerRow || 1)}"></label>
         <label class="field">${t('upDateOrder')}<select name="dateOrder">${opts([['auto', t('upDateAuto')], ['dmy', t('upDateDmy')], ['mdy', t('upDateMdy')]], o.dateOrder || 'auto')}</select></label>
         <label class="field">${t('upDefCurrency')}<select name="currency"><option value="">${t('upCustCurrency')}</option>${opts(currencyOpts(), o.currency || '')}</select></label>
         <label class="field">${t('upDeliveryDefault')}<select name="deliveryDefault">${opts([['', t('upDlvEmpty')], ['date', t('upDlvDate')]], o.deliveryDefault || '')}</select></label>
-        <label class="field span2">${t('upDefDesc')}<input name="description" value="${esc(o.description || '')}" placeholder="${t('upDefDescHint')}"></label>
+        <label class="field">${t('upAutoVoucher')}<select name="autoVoucher">${opts([['', t('upAvNo')], ['1', t('upAvYes')]], o.autoVoucher ? '1' : '')}</select></label>
+        <label class="field">${t('upDefDesc')}<input name="description" value="${esc(o.description || '')}" placeholder="${t('upDefDescHint')}"></label>
       </div>
       <div class="form-actions"><button type="button" class="button-ghost" data-act="closeModal">${t('cancel')}</button><button class="button-primary" type="submit">${t('save')}</button></div>
     </form>`, true);
@@ -1511,7 +1524,7 @@ async function submitTpl(form) {
   try {
     const id = await call('saveUploadTemplate', { id: S.tplEdit, name: E.name.value.trim(),
       mapping: Object.fromEntries(UP_FIELDS.map(f => [f, E['m_' + f].value.trim()])),
-      options: { headerRow: +E.headerRow.value || 1, dateOrder: E.dateOrder.value, currency: E.currency.value, deliveryDefault: E.deliveryDefault.value, description: E.description.value.trim() } });
+      options: { headerRow: +E.headerRow.value || 1, dateOrder: E.dateOrder.value, currency: E.currency.value, deliveryDefault: E.deliveryDefault.value, autoVoucher: E.autoVoucher.value === '1', description: E.description.value.trim() } });
     closeModal(); toast(t('upTplSaved'));
     UP.tplId = id;
     UP.data = await call('getInvoiceUploadPage');
@@ -1571,12 +1584,16 @@ function renderInvoicePreview() {
 }
 /** Validation table of a bulk-invoice file (shared by the dialog and the upload page). */
 function invPreviewHtml(c) {
-  const ie = r => r.errors.length ? `<span class="badge red">${r.errors.map(x => t('ie_' + x)).join('، ')}</span>` : '<span class="badge green">✓</span>';
+  const ie = r => r.errors.length ? `<span class="badge red">${r.errors.map(x => t('ie_' + x)).join('، ')}</span>`
+    : r.mergedInto ? `<span class="badge blue">↳ ${t('invMergedInto', { n: r.mergedInto })}</span>`
+    : r.lines > 1 ? `<span class="badge green">✓ ${t('invOfLines', { n: NI.format(r.lines), a: money(r.invAmount) })}</span>`
+    : `<span class="badge green">✓${r.auto ? ' ' + t('invAutoNo') : ''}</span>`;
   const td = (l, v, cls) => `<td data-l="${l}"${cls ? ` class="${cls}"` : ''}>${v}</td>`;
   const cols = [t('line'), t('f_account'), t('f_name'), t('f_voucher'), t('f_date'), t('f_dueDate'), t('f_deliveryDate'), t('f_amountCur'), t('f_currency'), t('debit'), t('rowStatus')];
   return `
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
       <span class="badge green">${t('invValid')}: ${NI.format(c.valid)}</span>
+      ${c.merged ? `<span class="badge blue">${t('invMergedN', { n: NI.format(c.merged) })}</span>` : ''}
       ${c.invalid ? `<span class="badge red">${t('invInvalid')}: ${NI.format(c.invalid)}</span>` : ''}
       <span class="badge blue">${t('invTotal')}: ${money(c.total)} ${esc(c.local)}</span></div>
     <div class="table-wrap"><table class="cards"><thead><tr>${cols.map((h, i) => `<th class="${i === 7 || i === 9 ? 'num' : ''}">${h}</th>`).join('')}</tr></thead><tbody>

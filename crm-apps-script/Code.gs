@@ -102,7 +102,7 @@ const PAGE_ACTIONS = {
 const ENTITY_PAGE = { Customers: 'customers', Transactions: 'transactions', CustomerGroups: 'groups', FollowUps: 'followup', Users: 'users', Currencies: 'currencies', Adjustments: 'adjustments' };
 
 /** Must match CLIENT_VERSION in Script.html — a mismatch means Code.gs was not updated/deployed. */
-const APP_VERSION = '19';
+const APP_VERSION = '20';
 function getVersion() { return APP_VERSION; }
 /** Public branding for the sign-in screen (no login needed, nothing sensitive). */
 function getBranding() {
@@ -767,10 +767,14 @@ function saveInvoiceBatch(token, rows, post, check, meta) {
     const taken = {};
     readTable('Transactions').forEach(function (t) { if (!t.isDeleted) taken[String(t.voucher).trim().toUpperCase() + '|' + t.account] = true; });
     const fmt = function (d) { return d ? Utilities.formatDate(d, TZ, 'yyyy-MM-dd') : ''; };
-    const seen = {};
+    // Empty invoice number + template option "auto number" → UPI-000001… (each line its own invoice).
+    let autoNo = 0;
+    if (meta.autoVoucher) readTable('Transactions').forEach(function (t) { const m = String(t.voucher || '').match(/^UPI-(\d+)$/); if (m) autoNo = Math.max(autoNo, +m[1]); });
+    const first = Math.max(1, Math.round(+meta.headerRow || 1)) + 1; // sheet row of the first data line
     const out = rows.map(function (r, n) {
       const acc = String(r.account == null ? '' : r.account).trim(), c = cmap[acc];
-      const voucher = String(r.voucher == null ? '' : r.voucher).trim();
+      let voucher = String(r.voucher == null ? '' : r.voucher).trim(), auto = false;
+      if (!voucher && meta.autoVoucher && acc) { voucher = 'UPI-' + ('00000' + (++autoNo)).slice(-6); auto = true; }
       const date = toDate_(r.date), due = toDate_(r.dueDate), dlv = toDate_(r.deliveryDate);
       const amount = Math.abs(toNum_(r.amount));
       const cur = String(r.currency || (c && c.currency) || fx.local || '').trim().toUpperCase();
@@ -781,38 +785,66 @@ function saveInvoiceBatch(token, rows, post, check, meta) {
       if (!acc) errs.push('noAccount'); else if (!c) errs.push('unknownCustomer');
       if (!voucher) errs.push('noVoucher');
       else if (taken[key]) errs.push('voucherExists');
-      else if (seen[key]) errs.push('voucherRepeated');
       if (!date) errs.push('badDate');
       if ((r.dueDate && !due) || (r.deliveryDate && !dlv)) errs.push('badDate');
       if (!(amount > 0)) errs.push('noAmount');
       if (!(ex > 0)) errs.push('noRate');
-      if (voucher) seen[key] = true;
       return {
-        line: n + 2, account: acc, name: c ? c.name : '', voucher: voucher, date: fmt(date), dueDate: fmt(due), deliveryDate: fmt(dlv),
+        line: n + first, key: voucher ? key : '', auto: auto, account: acc, name: c ? c.name : '', voucher: voucher, date: fmt(date), dueDate: fmt(due), deliveryDate: fmt(dlv),
         amount: amount, currency: cur, exchange: Math.round(ex * 1e6) / 1e6, local: round2_(amount * ex),
         description: String(r.description == null ? '' : r.description).trim(), errors: errs.filter(function (e, k, a) { return a.indexOf(e) === k; })
       };
     });
-    const ok = out.filter(function (r) { return !r.errors.length; });
-    if (check) return { rows: out, valid: ok.length, invalid: out.length - ok.length, total: round2_(sum_(ok, 'local')), local: fx.local };
+    // Several lines with the same customer + invoice number = one invoice (e.g. one line per service):
+    // they are merged into the first line (amounts added) when date, currency and rate agree.
+    const groups = {};
+    out.forEach(function (r) { if (r.key) (groups[r.key] = groups[r.key] || []).push(r); });
+    let merged = 0;
+    Object.keys(groups).forEach(function (k) {
+      const g = groups[k];
+      if (g.length < 2) return;
+      const head = g[0];
+      g.slice(1).forEach(function (r) {
+        if (r.date !== head.date || r.currency !== head.currency || r.exchange !== head.exchange) r.errors.push('repeatMismatch');
+      });
+      if (g.some(function (r) { return r.errors.length; })) {
+        g.forEach(function (r) { if (!r.errors.length) r.errors.push('invoiceLineError'); });
+        return;
+      }
+      const descs = [];
+      g.forEach(function (r) { if (r.description && descs.indexOf(r.description) < 0) descs.push(r.description); });
+      head.lines = g.length;
+      head.invAmount = round2_(sum_(g, 'amount'));
+      head.invLocal = round2_(sum_(g, 'local'));
+      head.invDescription = descs.join(' / ').slice(0, 500);
+      head.dueDate = head.dueDate || (g.filter(function (r) { return r.dueDate; })[0] || {}).dueDate || '';
+      head.deliveryDate = head.deliveryDate || (g.filter(function (r) { return r.deliveryDate; })[0] || {}).deliveryDate || '';
+      g.slice(1).forEach(function (r) { r.mergedInto = head.line; });
+      merged += g.length - 1;
+    });
+    out.forEach(function (r) { delete r.key; });
+    const ok = out.filter(function (r) { return !r.errors.length && !r.mergedInto; });
+    ok.forEach(function (r) { if (!r.lines) { r.invAmount = r.amount; r.invLocal = r.local; r.invDescription = r.description; } });
+    const badLines = out.filter(function (r) { return r.errors.length; }).length;
+    if (check) return { rows: out, valid: ok.length, invalid: badLines, merged: merged, total: round2_(sum_(ok, 'invLocal')), local: fx.local };
     const now = new Date(), who = user.fullName || user.username;
     let uploadId = '';
     if (page === 'invupload' && ok.length) {
       uploadId = nextUploadNo_();
       appendRows('InvoiceUploads', [{ id: uploadId, date: now, user: who, template: String(meta.template || '').slice(0, 100),
-        fileName: String(meta.fileName || '').slice(0, 200), count: ok.length, total: round2_(sum_(ok, 'local')),
+        fileName: String(meta.fileName || '').slice(0, 200), count: ok.length, total: round2_(sum_(ok, 'invLocal')),
         status: post ? 'Posted' : 'Draft', createdAt: now }]);
     }
     appendRows('Transactions', ok.map(function (r) {
       return {
         uploadId: uploadId, voucher: r.voucher, type: 'Invoice', account: r.account, date: r.date, dueDate: r.dueDate, deliveryDate: r.deliveryDate,
-        description: r.description, currency: r.currency, exchange: r.exchange, amountCur: -r.amount, debitMST: r.local, creditMST: 0,
+        description: r.invDescription, currency: r.currency, exchange: r.exchange, amountCur: -r.invAmount, debitMST: r.invLocal, creditMST: 0,
         rowId: Utilities.getUuid(), userAdd: user.username, createdById: user.userId, createdByName: who, createdAt: now,
         updatedByName: who, updatedAt: now, isDeleted: false,
         postStatus: post ? 'Posted' : 'Draft', postedBy: post ? who : '', postedAt: post ? now : ''
       };
     }));
-    return { saved: ok.length, skipped: out.length - ok.length, posted: post ? ok.length : 0, uploadId: uploadId,
+    return { saved: ok.length, skipped: badLines, merged: merged, posted: post ? ok.length : 0, uploadId: uploadId,
       errors: out.filter(function (r) { return r.errors.length; }).map(function (r) { return { line: r.line, voucher: r.voucher, errors: r.errors }; }) };
   };
   return check ? run() : withLock_(run);
@@ -859,13 +891,14 @@ function saveUploadTemplate(token, tpl) {
   if (!name) throw new Error('REQUIRED_FIELDS');
   const mapping = {};
   UPLOAD_FIELDS.forEach(function (f) { const v = String((tpl.mapping || {})[f] || '').trim(); if (v) mapping[f] = v.slice(0, 120); });
-  ['account', 'voucher', 'date', 'amount'].forEach(function (f) { if (!mapping[f]) throw new Error('TEMPLATE_REQUIRED: ' + f); });
   const o = tpl.options || {};
+  ['account', 'voucher', 'date', 'amount'].forEach(function (f) { if (!mapping[f] && !(f === 'voucher' && o.autoVoucher)) throw new Error('TEMPLATE_REQUIRED: ' + f); });
   const options = {
     headerRow: Math.max(1, Math.min(50, Math.round(+o.headerRow || 1))),
     dateOrder: ['dmy', 'mdy', 'auto'].indexOf(o.dateOrder) > -1 ? o.dateOrder : 'auto',
     currency: String(o.currency || '').trim().toUpperCase().slice(0, 10),
     deliveryDefault: o.deliveryDefault === 'date' ? 'date' : '',
+    autoVoucher: !!o.autoVoucher,
     description: String(o.description || '').trim().slice(0, 200)
   };
   return withLock_(function () {

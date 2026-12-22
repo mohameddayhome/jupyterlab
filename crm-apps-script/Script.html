@@ -2,7 +2,7 @@
 /* ═══════════════════════════ CRM Console — client ═══════════════════════════ */
 
 /** Must match APP_VERSION in Code.gs. */
-const CLIENT_VERSION = '23';
+const CLIENT_VERSION = '24';
 
 // ───────── Translations (Arabic default, English toggle) ─────────
 const I18N = {
@@ -20,14 +20,14 @@ const I18N = {
     s_balances: 'الرصيد الافتتاحي وحركات الفترة والرصيد الختامي لكل عميل حسب الفلتر.',
     s_paid: 'الفواتير التي تم سدادها بالكامل خلال الفترة (تسوية الأقدم فالأحدث).',
     s_overdue: 'أيام التأخير = (تاريخ التقرير − تاريخ التسليم) − أيام السداد للعميل، للفواتير فقط. الأرصدة الافتتاحية لها تقرير مستقل.',
-    p_delivery: 'أداء تسليم الفواتير', s_delivery: 'مقارنة تاريخ الفاتورة بتاريخ التسليم وتاريخ الاستحقاق وتاريخ السداد، لتقييم أداء فريق التحصيل في تسليم الفواتير للعملاء.',
-    dv_invFrom: 'فواتير من', dv_status: 'حالة التسليم', dv_target: 'المدة المستهدفة للتسليم (يوم)', dv_onTime: 'سُلّمت في المدة', dv_lateDlv: 'سُلّمت متأخرة',
+    p_delivery: 'أداء تسليم الفواتير', s_delivery: 'مقارنة التاريخ (تاريخ الفاتورة) بتاريخ التسليم وتاريخ الاستحقاق وتاريخ السداد، لتقييم أداء فريق التحصيل في تسليم الفواتير للعملاء.',
+    dv_invFrom: 'التاريخ من', dv_status: 'حالة التسليم', dv_target: 'المدة المستهدفة للتسليم (يوم)', dv_onTime: 'سُلّمت في المدة', dv_lateDlv: 'سُلّمت متأخرة',
     dv_pending: 'لم تُسلّم (ضمن المدة)', dv_overdueDlv: 'لم تُسلّم (تجاوزت المدة)', dv_delivered: 'المسلّمة', dv_undelivered: 'غير المسلّمة', dv_afterDue: 'سُلّمت بعد الاستحقاق',
-    dv_invDate: 'تاريخ الفاتورة', dv_notYet: 'لم تُسلّم', dv_dlvDays: 'أيام التسليم', dv_waiting: 'حتى الآن', dv_afterDueDays: 'بعد الاستحقاق بـ', dv_payDays: 'من التسليم للسداد',
+    dv_invDate: 'التاريخ (تاريخ الفاتورة)', dv_notYet: 'لم تُسلّم', dv_dlvDays: 'أيام التسليم', dv_waiting: 'حتى الآن', dv_afterDueDays: 'بعد الاستحقاق بـ', dv_payDays: 'من التسليم للسداد',
     dv_count: 'عدد الفواتير', dv_avgDlv: 'متوسط أيام التسليم', dv_maxDlv: 'أقصى مدة', dv_avgPay: 'متوسط أيام السداد بعد التسليم', dv_paidOnTime: 'سُددت في موعدها',
     dv_rate: 'نسبة التسليم في المدة', dv_undeliveredAmt: 'قيمة غير المسلّم', dv_withinN: 'خلال {n} يوم', dv_afterDueHint: 'تاريخ التسليم بعد تاريخ الاستحقاق', dv_paidN: 'فاتورة مسددة',
     dv_bandsTitle: 'توزيع الفواتير حسب مدة التسليم', dv_b0: '0 - 3 أيام', dv_b1: '4 - 7 أيام', dv_b2: '8 - 15 يومًا', dv_b3: '16 - 30 يومًا', dv_b4: 'أكثر من 30 يومًا', dv_bNone: 'لم تُسلّم بعد',
-    dv_rule: 'أيام التسليم = تاريخ التسليم − تاريخ الفاتورة (وللفواتير غير المسلّمة: حتى اليوم). المدة المستهدفة {n} يوم. أيام السداد = تاريخ السداد الكامل − تاريخ التسليم.',
+    dv_rule: 'أيام التسليم = تاريخ التسليم − التاريخ (حقل «التاريخ» في الحركة = تاريخ الفاتورة؛ وللفواتير غير المسلّمة: حتى اليوم). المدة المستهدفة {n} يوم. أيام السداد = تاريخ السداد الكامل − تاريخ التسليم.',
     dv_none: 'لا توجد فواتير مرحّلة في الفترة.', DeliveryTargetDays: 'المدة المستهدفة لتسليم الفواتير (يوم)',
     s_opening: 'متابعة سداد الأرصدة الافتتاحية عبر السنوات: ما حُصّل منها وفي أي سنة، والمتبقي ومدة بقائه (من تاريخ الرصيد الافتتاحي).',
     ob_year: 'سنة الرصيد', ob_status: 'الحالة', ob_open: 'غير مسدد', ob_paid: 'مسدد بالكامل', ob_total: 'الأرصدة الافتتاحية', ob_collected: 'المحصل منها',
@@ -239,13 +239,13 @@ const I18N = {
     s_paid: 'Invoices fully settled within the period (oldest-first settlement).',
     s_overdue: 'Days late = (report date − delivery date) − customer payment days, invoices only. Opening balances have their own report.',
     p_delivery: 'Invoice delivery performance', s_delivery: 'Compares invoice date, delivery date, due date and payment date to evaluate how the collection team delivers invoices to customers.',
-    dv_invFrom: 'Invoices from', dv_status: 'Delivery status', dv_target: 'Target delivery days', dv_onTime: 'Delivered on time', dv_lateDlv: 'Delivered late',
+    dv_invFrom: 'Date from', dv_status: 'Delivery status', dv_target: 'Target delivery days', dv_onTime: 'Delivered on time', dv_lateDlv: 'Delivered late',
     dv_pending: 'Not delivered (within target)', dv_overdueDlv: 'Not delivered (past target)', dv_delivered: 'Delivered', dv_undelivered: 'Not delivered', dv_afterDue: 'Delivered after due date',
-    dv_invDate: 'Invoice date', dv_notYet: 'Not delivered', dv_dlvDays: 'Days to deliver', dv_waiting: 'so far', dv_afterDueDays: 'After due by', dv_payDays: 'Delivery → payment',
+    dv_invDate: 'Date (invoice date)', dv_notYet: 'Not delivered', dv_dlvDays: 'Days to deliver', dv_waiting: 'so far', dv_afterDueDays: 'After due by', dv_payDays: 'Delivery → payment',
     dv_count: 'Invoices', dv_avgDlv: 'Avg days to deliver', dv_maxDlv: 'Max', dv_avgPay: 'Avg days from delivery to payment', dv_paidOnTime: 'Paid on time',
     dv_rate: 'On-time delivery rate', dv_undeliveredAmt: 'Undelivered value', dv_withinN: 'within {n} days', dv_afterDueHint: 'delivery date after the due date', dv_paidN: 'invoices paid',
     dv_bandsTitle: 'Invoices by days to deliver', dv_b0: '0 - 3 days', dv_b1: '4 - 7 days', dv_b2: '8 - 15 days', dv_b3: '16 - 30 days', dv_b4: 'Over 30 days', dv_bNone: 'Not delivered yet',
-    dv_rule: 'Days to deliver = delivery date − invoice date (undelivered: until today). Target {n} days. Days to pay = full payment date − delivery date.',
+    dv_rule: 'Days to deliver = delivery date − date (the transaction "Date" field = invoice date; undelivered: until today). Target {n} days. Days to pay = full payment date − delivery date.',
     dv_none: 'No posted invoices in the period.', DeliveryTargetDays: 'Target days to deliver invoices',
     s_opening: 'Follow opening balances across the years: what was collected and in which year, what is left and for how long (from the opening balance date).',
     ob_year: 'Balance year', ob_status: 'Status', ob_open: 'Unpaid', ob_paid: 'Fully paid', ob_total: 'Opening balances', ob_collected: 'Collected',

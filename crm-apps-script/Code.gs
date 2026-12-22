@@ -102,7 +102,7 @@ const PAGE_ACTIONS = {
 const ENTITY_PAGE = { Customers: 'customers', Transactions: 'transactions', CustomerGroups: 'groups', FollowUps: 'followup', Users: 'users', Currencies: 'currencies', Adjustments: 'adjustments' };
 
 /** Must match CLIENT_VERSION in Script.html — a mismatch means Code.gs was not updated/deployed. */
-const APP_VERSION = '21';
+const APP_VERSION = '22';
 function getVersion() { return APP_VERSION; }
 /** Public branding for the sign-in screen (no login needed, nothing sensitive). */
 function getBranding() {
@@ -795,14 +795,38 @@ function saveInvoiceBatch(token, rows, post, check, meta) {
         description: String(r.description == null ? '' : r.description).trim(), errors: errs.filter(function (e, k, a) { return a.indexOf(e) === k; })
       };
     });
-    // Several lines with the same customer + invoice number = one invoice (e.g. one line per service):
-    // they are merged into the first line (amounts added) when date, currency and rate agree.
+    // Several lines with the same customer + invoice number:
+    //  serial (default) → each line is its own invoice numbered <no>-01, <no>-02 … (continuing after serials already saved)
+    //  merge            → one invoice (amounts added) when date, currency and rate agree
     const groups = {};
     out.forEach(function (r) { if (r.key) (groups[r.key] = groups[r.key] || []).push(r); });
-    let merged = 0;
+    let merged = 0, serials = 0;
+    const serialMode = meta.repeatMode !== 'merge';
+    if (serialMode) {
+      const pad = function (n) { return n < 10 ? '0' + n : String(n); };
+      Object.keys(groups).forEach(function (k) {
+        const g = groups[k];
+        if (g.length < 2) return;
+        const base = g[0].voucher, acc = g[0].account, prefix = base.toUpperCase() + '-';
+        let n = 0;
+        Object.keys(taken).forEach(function (tk) {
+          const bar = tk.lastIndexOf('|');
+          if (tk.slice(bar + 1) !== acc || tk.slice(0, prefix.length) !== prefix) return;
+          const m = tk.slice(prefix.length, bar).match(/^(\d+)$/);
+          if (m) n = Math.max(n, +m[1]);
+        });
+        g.forEach(function (r) {
+          r.errors = r.errors.filter(function (e) { return e !== 'voucherExists'; }); // the base number may exist; the serials are new
+          r.serialOf = base;
+          r.voucher = base + '-' + pad(++n);
+          if (taken[r.voucher.toUpperCase() + '|' + acc]) r.errors.push('voucherExists');
+          serials++;
+        });
+      });
+    }
     Object.keys(groups).forEach(function (k) {
       const g = groups[k];
-      if (g.length < 2) return;
+      if (serialMode || g.length < 2) return;
       const head = g[0];
       g.slice(1).forEach(function (r) {
         if (r.date !== head.date || r.currency !== head.currency || r.exchange !== head.exchange) r.errors.push('repeatMismatch');
@@ -826,7 +850,7 @@ function saveInvoiceBatch(token, rows, post, check, meta) {
     const ok = out.filter(function (r) { return !r.errors.length && !r.mergedInto; });
     ok.forEach(function (r) { if (!r.lines) { r.invAmount = r.amount; r.invLocal = r.local; r.invDescription = r.description; } });
     const badLines = out.filter(function (r) { return r.errors.length; }).length;
-    if (check) return { rows: out, valid: ok.length, invalid: badLines, merged: merged, total: round2_(sum_(ok, 'invLocal')), local: fx.local };
+    if (check) return { rows: out, valid: ok.length, invalid: badLines, merged: merged, serials: serials, total: round2_(sum_(ok, 'invLocal')), local: fx.local };
     const now = new Date(), who = user.fullName || user.username;
     let uploadId = '';
     if (page === 'invupload' && ok.length) {
@@ -844,7 +868,7 @@ function saveInvoiceBatch(token, rows, post, check, meta) {
         postStatus: post ? 'Posted' : 'Draft', postedBy: post ? who : '', postedAt: post ? now : ''
       };
     }));
-    return { saved: ok.length, skipped: badLines, merged: merged, posted: post ? ok.length : 0, uploadId: uploadId,
+    return { saved: ok.length, skipped: badLines, merged: merged, serials: serials, posted: post ? ok.length : 0, uploadId: uploadId,
       errors: out.filter(function (r) { return r.errors.length; }).map(function (r) { return { line: r.line, voucher: r.voucher, errors: r.errors }; }) };
   };
   return check ? run() : withLock_(run);
@@ -899,6 +923,7 @@ function saveUploadTemplate(token, tpl) {
     currency: String(o.currency || '').trim().toUpperCase().slice(0, 10),
     deliveryDefault: o.deliveryDefault === 'date' ? 'date' : '',
     autoVoucher: !!o.autoVoucher,
+    repeatMode: o.repeatMode === 'merge' ? 'merge' : 'serial',
     description: String(o.description || '').trim().slice(0, 200)
   };
   return withLock_(function () {

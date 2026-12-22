@@ -2,7 +2,7 @@
 /* ═══════════════════════════ CRM Console — client ═══════════════════════════ */
 
 /** Must match APP_VERSION in Code.gs. */
-const CLIENT_VERSION = '21';
+const CLIENT_VERSION = '22';
 
 // ───────── Translations (Arabic default, English toggle) ─────────
 const I18N = {
@@ -176,7 +176,9 @@ const I18N = {
     ie_voucherRepeated: 'مكرر في الملف', ie_repeatMismatch: 'نفس رقم الفاتورة بتاريخ أو عملة مختلفة', ie_invoiceLineError: 'سطر آخر من الفاتورة به خطأ',
     invMergedInto: 'سطر من فاتورة السطر {n}', invOfLines: 'فاتورة من {n} أسطر = {a}', invMergedN: '{n} سطر دُمج في فواتيره', invAutoNo: 'رقم تلقائي',
     upAutoVoucher: 'رقم الفاتورة الفارغ', upAvNo: 'خطأ (الرقم إلزامي)', upAvYes: 'ترقيم تلقائي UPI-000001',
-    upMultiHint: 'يمكن رفع أكثر من فاتورة لنفس العميل. الأسطر التي لها نفس العميل ونفس رقم الفاتورة تُدمج في فاتورة واحدة (تُجمع المبالغ).', ie_badDate: 'تاريخ غير صالح', ie_noAmount: 'المبلغ غير صالح', ie_noRate: 'لا يوجد سعر صرف للعملة',
+    upMultiHint: 'يمكن رفع أكثر من فاتورة لنفس العميل، وتكرار أسطره. الأسطر التي لها نفس العميل ونفس رقم الفاتورة تصبح فواتير منفصلة بمسلسل (مثل JBN-040377-01، JBN-040377-02) أو تُدمج في فاتورة واحدة، حسب إعداد القالب.',
+    invSerialOf: 'مسلسل من {v}', invSerialsN: '{n} سطر مكرر أخذ رقمًا مسلسلًا', upRepeat: 'تكرار رقم الفاتورة لنفس العميل',
+    upRepSerial: 'فواتير منفصلة بمسلسل ‎-01 ‎-02', upRepMerge: 'دمج في فاتورة واحدة', ie_badDate: 'تاريخ غير صالح', ie_noAmount: 'المبلغ غير صالح', ie_noRate: 'لا يوجد سعر صرف للعملة',
     lateInvoicesOnly: 'التأخير يُحسب للفواتير فقط؛ الرصيد الافتتاحي والسداد والتسويات لا تدخل في المتأخرات.',
     postedBy: 'رحّلها', adjNo: 'رقم الحركة', adjDate: 'تاريخ الحركة', adjDesc: 'البيان', adjLines: 'السطور', lineNo: 'م', newAdj: 'تسوية جديدة',
     addLine: 'إضافة سطر', editAdj: 'تعديل التسوية', viewAdj: 'عرض التسوية', adjTotals: 'الإجمالي', adjDiff: 'الفرق (مدين − دائن)',
@@ -383,7 +385,9 @@ const I18N = {
     ie_voucherRepeated: 'Repeated in the file', ie_repeatMismatch: 'Same invoice number with a different date or currency', ie_invoiceLineError: 'Another line of this invoice has an error',
     invMergedInto: 'line of the invoice on line {n}', invOfLines: 'invoice of {n} lines = {a}', invMergedN: '{n} line(s) merged into their invoices', invAutoNo: 'auto number',
     upAutoVoucher: 'Empty invoice number', upAvNo: 'Error (number required)', upAvYes: 'Auto number UPI-000001',
-    upMultiHint: 'You can upload several invoices for the same customer. Lines with the same customer and invoice number are merged into one invoice (amounts added).', ie_badDate: 'Invalid date', ie_noAmount: 'Invalid amount', ie_noRate: 'No exchange rate for the currency',
+    upMultiHint: 'You can upload several invoices and repeated lines for the same customer. Lines with the same customer and invoice number become separate invoices with a serial (e.g. JBN-040377-01, JBN-040377-02) or are merged into one invoice, per the template setting.',
+    invSerialOf: 'serial of {v}', invSerialsN: '{n} repeated line(s) got a serial number', upRepeat: 'Repeated invoice number (same customer)',
+    upRepSerial: 'Separate invoices with serial -01 -02', upRepMerge: 'Merge into one invoice', ie_badDate: 'Invalid date', ie_noAmount: 'Invalid amount', ie_noRate: 'No exchange rate for the currency',
     lateInvoicesOnly: 'Lateness applies to invoices only; opening balances, payments and adjustments are never overdue.',
     postedBy: 'Posted by', adjNo: 'Entry no.', adjDate: 'Entry date', adjDesc: 'Description', adjLines: 'Lines', lineNo: '#', newAdj: 'New adjustment',
     addLine: 'Add line', editAdj: 'Edit adjustment', viewAdj: 'View adjustment', adjTotals: 'Total', adjDiff: 'Difference (debit − credit)',
@@ -1406,6 +1410,7 @@ function renderUpload() {
       <p class="subtitle" style="margin-top:8px">${t('upHeaderRow')}: <b>${NI.format(upOpt(tpl, 'headerRow') || 1)}</b> · ${t('upDateOrder')}: <b>${dOrder[upOpt(tpl, 'dateOrder') || 'auto']}</b>
         · ${t('upDefCurrency')}: <b>${esc(upOpt(tpl, 'currency') || t('upCustCurrency'))}</b>
         · ${t('upDeliveryDefault')}: <b>${t(upOpt(tpl, 'deliveryDefault') === 'date' ? 'upDlvDate' : 'upDlvEmpty')}</b>
+        · ${t('upRepeat')}: <b>${t(upOpt(tpl, 'repeatMode') === 'merge' ? 'upRepMerge' : 'upRepSerial')}</b>
         · ${t('upAutoVoucher')}: <b>${t(upOpt(tpl, 'autoVoucher') ? 'upAvYes' : 'upAvNo')}</b>
         ${upOpt(tpl, 'description') ? ' · ' + t('upDefDesc') + ': <b>' + esc(upOpt(tpl, 'description')) + '</b>' : ''}</p>
     </section>
@@ -1486,7 +1491,7 @@ function upBuildRows() {
     return o;
   }).filter(Boolean);
 }
-const upMeta = () => { const tpl = upTpl(); return { page: 'invupload', dateOrder: upOpt(tpl, 'dateOrder'), autoVoucher: !!upOpt(tpl, 'autoVoucher'), headerRow: upOpt(tpl, 'headerRow') || 1 }; };
+const upMeta = () => { const tpl = upTpl(); return { page: 'invupload', dateOrder: upOpt(tpl, 'dateOrder'), autoVoucher: !!upOpt(tpl, 'autoVoucher'), repeatMode: upOpt(tpl, 'repeatMode') || 'serial', headerRow: upOpt(tpl, 'headerRow') || 1 }; };
 async function upCheck() {
   const box = $('#upPrev'), b = $('#upSave'); if (!box) return;
   b.disabled = true; UP.check = null;
@@ -1506,7 +1511,7 @@ async function upSave() {
   const tpl = upTpl(), post = !!($('#upPost') && $('#upPost').checked);
   try {
     const r = await call('saveInvoiceBatch', UP.rows, post, false, Object.assign(upMeta(), { template: tpl.name, fileName: UP.fileName }));
-    toast(t('upSaved', { n: NI.format(r.saved), id: r.uploadId }) + (r.merged ? ' — ' + t('invMergedN', { n: NI.format(r.merged) }) : '') + (r.skipped ? ' — ' + t('invSkipped', { n: NI.format(r.skipped) }) : ''));
+    toast(t('upSaved', { n: NI.format(r.saved), id: r.uploadId }) + (r.serials ? ' — ' + t('invSerialsN', { n: NI.format(r.serials) }) : '') + (r.merged ? ' — ' + t('invMergedN', { n: NI.format(r.merged) }) : '') + (r.skipped ? ' — ' + t('invSkipped', { n: NI.format(r.skipped) }) : ''));
     Object.assign(UP, { buf: null, fileName: '', raw: null, heads: [], map: {}, rows: [], check: null }); // the same file is not uploaded twice by mistake
     loadUploadPage();
   } catch (e) { b.disabled = false; }
@@ -1528,6 +1533,7 @@ function openTplEditor(tpl, from) {
         <label class="field">${t('upDateOrder')}<select name="dateOrder">${opts([['auto', t('upDateAuto')], ['dmy', t('upDateDmy')], ['mdy', t('upDateMdy')]], o.dateOrder || 'auto')}</select></label>
         <label class="field">${t('upDefCurrency')}<select name="currency"><option value="">${t('upCustCurrency')}</option>${opts(currencyOpts(), o.currency || '')}</select></label>
         <label class="field">${t('upDeliveryDefault')}<select name="deliveryDefault">${opts([['', t('upDlvEmpty')], ['date', t('upDlvDate')]], o.deliveryDefault || '')}</select></label>
+        <label class="field">${t('upRepeat')}<select name="repeatMode">${opts([['serial', t('upRepSerial')], ['merge', t('upRepMerge')]], o.repeatMode || 'serial')}</select></label>
         <label class="field">${t('upAutoVoucher')}<select name="autoVoucher">${opts([['', t('upAvNo')], ['1', t('upAvYes')]], o.autoVoucher ? '1' : '')}</select></label>
         <label class="field">${t('upDefDesc')}<input name="description" value="${esc(o.description || '')}" placeholder="${t('upDefDescHint')}"></label>
       </div>
@@ -1539,7 +1545,7 @@ async function submitTpl(form) {
   try {
     const id = await call('saveUploadTemplate', { id: S.tplEdit, name: E.name.value.trim(),
       mapping: Object.fromEntries(UP_FIELDS.map(f => [f, E['m_' + f].value.trim()])),
-      options: { headerRow: +E.headerRow.value || 1, dateOrder: E.dateOrder.value, currency: E.currency.value, deliveryDefault: E.deliveryDefault.value, autoVoucher: E.autoVoucher.value === '1', description: E.description.value.trim() } });
+      options: { headerRow: +E.headerRow.value || 1, dateOrder: E.dateOrder.value, currency: E.currency.value, deliveryDefault: E.deliveryDefault.value, autoVoucher: E.autoVoucher.value === '1', repeatMode: E.repeatMode.value, description: E.description.value.trim() } });
     closeModal(); toast(t('upTplSaved'));
     UP.tplId = id;
     UP.data = await call('getInvoiceUploadPage');
@@ -1601,6 +1607,7 @@ function renderInvoicePreview() {
 function invPreviewHtml(c) {
   const ie = r => r.errors.length ? `<span class="badge red">${r.errors.map(x => t('ie_' + x)).join('، ')}</span>`
     : r.mergedInto ? `<span class="badge blue">↳ ${t('invMergedInto', { n: r.mergedInto })}</span>`
+    : r.serialOf ? `<span class="badge green">✓ ${t('invSerialOf', { v: esc(r.serialOf) })}</span>`
     : r.lines > 1 ? `<span class="badge green">✓ ${t('invOfLines', { n: NI.format(r.lines), a: money(r.invAmount) })}</span>`
     : `<span class="badge green">✓${r.auto ? ' ' + t('invAutoNo') : ''}</span>`;
   const td = (l, v, cls) => `<td data-l="${l}"${cls ? ` class="${cls}"` : ''}>${v}</td>`;
@@ -1609,6 +1616,7 @@ function invPreviewHtml(c) {
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
       <span class="badge green">${t('invValid')}: ${NI.format(c.valid)}</span>
       ${c.merged ? `<span class="badge blue">${t('invMergedN', { n: NI.format(c.merged) })}</span>` : ''}
+      ${c.serials ? `<span class="badge blue">${t('invSerialsN', { n: NI.format(c.serials) })}</span>` : ''}
       ${c.invalid ? `<span class="badge red">${t('invInvalid')}: ${NI.format(c.invalid)}</span>` : ''}
       <span class="badge blue">${t('invTotal')}: ${money(c.total)} ${esc(c.local)}</span></div>
     <div class="table-wrap"><table class="cards"><thead><tr>${cols.map((h, i) => `<th class="${i === 7 || i === 9 ? 'num' : ''}">${h}</th>`).join('')}</tr></thead><tbody>

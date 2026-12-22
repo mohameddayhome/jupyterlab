@@ -2,7 +2,7 @@
 /* ═══════════════════════════ CRM Console — client ═══════════════════════════ */
 
 /** Must match APP_VERSION in Code.gs. */
-const CLIENT_VERSION = '18';
+const CLIENT_VERSION = '19';
 
 // ───────── Translations (Arabic default, English toggle) ─────────
 const I18N = {
@@ -151,6 +151,19 @@ const I18N = {
     iaPickInvoice: 'اختر العميل والفاتورة الأصلية', iaDebitNote: 'إشعار مدين — زيادة فاتورة', iaCreditNote: 'إشعار دائن — تخفيض فاتورة',
     iaSummary: 'أثر التعديل على الفاتورة', iaBefore: 'صافي الفاتورة قبل التعديل', iaAfter: 'صافي الفاتورة بعد التعديل',
     err_REASON_REQUIRED: 'اكتب سبب التعديل', err_ADJ_TOO_BIG: 'قيمة التخفيض أكبر من صافي الفاتورة', err_INVOICE_NOT_FOUND: 'الفاتورة الأصلية غير موجودة أو غير مرحّلة',
+    p_invupload: 'رفع فواتير مجمعة', s_invupload: 'رفع فواتير لعدة عملاء من ملف Excel حسب قالب رفع محفوظ: اختر القالب ← ارفع الملف ← راجع ← احفظ.',
+    upStep1: 'اختر قالب الرفع', upStep2: 'ارفع ملف الفواتير', upStep3: 'المراجعة والحفظ', upTemplate: 'قالب الرفع', upStdTpl: 'القالب القياسي',
+    upDownload: 'تنزيل ملف القالب', upNewTpl: 'قالب جديد', upRows: 'سطر', upMapTitle: 'ربط أعمدة الملف بالحقول (يمكن تعديله)', upNotInFile: '— غير موجود في الملف —',
+    upGuessed: 'لم يوجد العمود «{h}» فتم الربط تلقائيًا', upSaveMap: 'حفظ هذا الربط كقالب', upMissing: 'حدد أعمدة الحقول الإلزامية: {f}',
+    upInvNo: 'رقم الفاتورة', upInvDate: 'تاريخ الفاتورة', upHeaderRow: 'صف العناوين', upDateOrder: 'صيغة التاريخ النصي',
+    upDateAuto: 'تلقائي', upDateDmy: 'يوم/شهر/سنة', upDateMdy: 'شهر/يوم/سنة', upDefCurrency: 'العملة الافتراضية', upCustCurrency: 'عملة العميل',
+    upDeliveryDefault: 'تاريخ التسليم الفارغ', upDlvEmpty: 'يبقى فارغًا', upDlvDate: '= تاريخ الفاتورة', upDefDesc: 'البيان الافتراضي', upDefDescHint: 'يُستخدم عندما يكون البيان فارغًا',
+    upTplTitle: 'قالب رفع', upTplHint: 'اكتب اسم العمود كما يظهر في ملف Excel لكل حقل. الحقول المعلمة * إلزامية، واترك الحقل فارغًا إن لم يكن في الملف.',
+    upTplName: 'اسم القالب', upTplCols: 'أعمدة الملف', upTplOpts: 'خيارات القالب', upTplSaved: 'تم حفظ القالب', upDelTplQ: 'حذف القالب «{n}»؟',
+    upSaved: 'تم حفظ {n} فاتورة — رقم الرفع {id}', upLog: 'سجل عمليات الرفع', upNo: 'رقم الرفع', upBy: 'المستخدم', upFile: 'الملف', upCount: 'الفواتير',
+    up_Draft: 'مسودة', up_Posted: 'مرحّل', up_Partial: 'مرحّل جزئيًا', up_Deleted: 'محذوف',
+    upPostQ: 'ترحيل {n} فاتورة مسودة من الرفع {id}؟', upDelQ: 'حذف كل فواتير الرفع {id} ({n} فاتورة)؟', upDeletedN: 'تم حذف {n} فاتورة',
+    err_UPLOAD_HAS_RECEIPTS: 'لا يمكن حذف الرفع: بعض فواتيره مربوطة بسندات تحصيل', err_UPLOAD_HAS_ADJ: 'لا يمكن حذف الرفع: على بعض فواتيره تعديل فاتورة', err_TEMPLATE_REQUIRED: 'حدد أعمدة الحقول الإلزامية في القالب',
     invBatch: 'فواتير من Excel', invBatchTitle: 'إدخال فواتير جماعي من Excel', invTotal: 'إجمالي الصالح',
     invBatchHint: 'نزّل النموذج واملأه (سطر لكل فاتورة) ثم اختر الملف. الأعمدة الإلزامية: رقم العميل، رقم الفاتورة، التاريخ، المبلغ. العملة الفارغة = عملة العميل، وسعر الصرف الفارغ يُؤخذ من جدول العملات.',
     invTemplate: 'تنزيل النموذج', invValid: 'صالحة', invInvalid: 'بها أخطاء', invPostNow: 'ترحيل الفواتير مباشرة', invSaveN: 'حفظ {n} فاتورة',
@@ -338,6 +351,19 @@ const I18N = {
     iaPickInvoice: 'Choose the customer and the original invoice', iaDebitNote: 'Debit note — invoice increase', iaCreditNote: 'Credit note — invoice decrease',
     iaSummary: 'Effect on the invoice', iaBefore: 'Invoice net before adjustment', iaAfter: 'Invoice net after adjustment',
     err_REASON_REQUIRED: 'Enter the reason for the adjustment', err_ADJ_TOO_BIG: 'The decrease is larger than the invoice net', err_INVOICE_NOT_FOUND: 'Original invoice not found or not posted',
+    p_invupload: 'Bulk invoice upload', s_invupload: 'Upload invoices for many customers from an Excel file using a saved upload template: choose template → upload → review → save.',
+    upStep1: 'Choose the upload template', upStep2: 'Upload the invoices file', upStep3: 'Review and save', upTemplate: 'Upload template', upStdTpl: 'Standard template',
+    upDownload: 'Download template file', upNewTpl: 'New template', upRows: 'rows', upMapTitle: 'File columns → fields (you can change it)', upNotInFile: '— not in the file —',
+    upGuessed: 'Column "{h}" not found, matched automatically', upSaveMap: 'Save this mapping as a template', upMissing: 'Choose the columns of the required fields: {f}',
+    upInvNo: 'Invoice number', upInvDate: 'Invoice date', upHeaderRow: 'Header row', upDateOrder: 'Text date format',
+    upDateAuto: 'Automatic', upDateDmy: 'day/month/year', upDateMdy: 'month/day/year', upDefCurrency: 'Default currency', upCustCurrency: 'Customer currency',
+    upDeliveryDefault: 'Empty delivery date', upDlvEmpty: 'Stays empty', upDlvDate: '= invoice date', upDefDesc: 'Default description', upDefDescHint: 'Used when the description is empty',
+    upTplTitle: 'Upload template', upTplHint: "Type each field's column name exactly as it appears in the Excel file. Fields marked * are required; leave a field empty if it is not in the file.",
+    upTplName: 'Template name', upTplCols: 'File columns', upTplOpts: 'Template options', upTplSaved: 'Template saved', upDelTplQ: 'Delete template "{n}"?',
+    upSaved: '{n} invoices saved — upload {id}', upLog: 'Upload log', upNo: 'Upload no', upBy: 'User', upFile: 'File', upCount: 'Invoices',
+    up_Draft: 'Draft', up_Posted: 'Posted', up_Partial: 'Partly posted', up_Deleted: 'Deleted',
+    upPostQ: 'Post {n} draft invoices of upload {id}?', upDelQ: 'Delete all invoices of upload {id} ({n} invoices)?', upDeletedN: '{n} invoices deleted',
+    err_UPLOAD_HAS_RECEIPTS: 'Cannot delete the upload: some of its invoices are linked to collection receipts', err_UPLOAD_HAS_ADJ: 'Cannot delete the upload: some of its invoices have invoice adjustments', err_TEMPLATE_REQUIRED: 'Set the columns of the required fields in the template',
     invBatch: 'Invoices from Excel', invBatchTitle: 'Bulk invoices from Excel', invTotal: 'Valid total',
     invBatchHint: 'Download the template, fill one row per invoice, then choose the file. Required: customer account, invoice number, date, amount. Empty currency = customer currency; empty rate = from the currencies table.',
     invTemplate: 'Download template', invValid: 'Valid', invInvalid: 'With errors', invPostNow: 'Post the invoices now', invSaveN: 'Save {n} invoice(s)',
@@ -387,6 +413,7 @@ const PAGES = [
   { id: 'messages', glyph: '✉', sec: 'workspace' },
   { id: 'customers', glyph: '♙', sec: 'workspace' },
   { id: 'transactions', glyph: '⇄', sec: 'workspace' },
+  { id: 'invupload', glyph: '📥', sec: 'workspace' },
   { id: 'receipts', glyph: '⊕', sec: 'workspace' },
   { id: 'adjustments', glyph: '⚖', sec: 'workspace' },
   { id: 'groups', glyph: '▤', sec: 'workspace' },
@@ -446,7 +473,7 @@ const yearStart = () => today().slice(0, 5) + '01-01';
 const PAGE_ACTS = {
   customers: ['add', 'edit', 'delete'], transactions: ['add', 'edit', 'delete', 'post'], receipts: ['add', 'edit', 'delete', 'post'],
   groups: ['add', 'edit', 'delete'], followup: ['add', 'edit', 'delete'], currencies: ['add', 'edit', 'delete'], import: ['add', 'delete'],
-  adjustments: ['add', 'edit', 'delete', 'post']
+  adjustments: ['add', 'edit', 'delete', 'post'], invupload: ['add', 'delete', 'post']
 };
 const ACTIONS = ['add', 'edit', 'delete', 'post'];
 /** Can the user do `a` (add/edit/delete/post) on `page` (default: the page on screen)? */
@@ -1321,6 +1348,188 @@ function invMapRow(r) {
   });
   return o;
 }
+// ───────── Bulk invoice upload page (several customers, chosen Excel template) ─────────
+const UP_FIELDS = ['account', 'voucher', 'date', 'dueDate', 'deliveryDate', 'amount', 'currency', 'exchange', 'description'];
+const UP_REQ = ['account', 'voucher', 'date', 'amount'];
+const UP = { data: null, tplId: 'std', buf: null, fileName: '', raw: null, heads: [], map: {}, rows: [], check: null };
+const upFieldLbl = f => t({ account: 'f_account', voucher: 'upInvNo', date: 'upInvDate', dueDate: 'f_dueDate', deliveryDate: 'f_deliveryDate',
+  amount: 'amount', currency: 'f_currency', exchange: 'f_exchange', description: 'f_description' }[f]);
+const stdTpl = () => ({ id: 'std', std: true, name: t('upStdTpl'), mapping: Object.fromEntries(INV_COLS.map(c => [c[0], c[1]])),
+  options: { headerRow: 1, dateOrder: 'auto', currency: '', deliveryDefault: '', description: '' } });
+const upTpls = () => [stdTpl()].concat((UP.data && UP.data.templates) || []);
+const upTpl = () => upTpls().find(x => x.id === UP.tplId) || stdTpl();
+const upOpt = (tpl, k) => (tpl.options || {})[k];
+
+async function loadUploadPage() {
+  UP.data = await call('getInvoiceUploadPage');
+  if (S.view !== 'invupload') return;
+  if (!upTpls().some(x => x.id === UP.tplId)) UP.tplId = 'std';
+  renderUpload();
+}
+function renderUpload() {
+  const tpl = upTpl(), canAdd = can('add'), canDel = can('delete');
+  const dOrder = { auto: t('upDateAuto'), dmy: t('upDateDmy'), mdy: t('upDateMdy') };
+  $('#upBody').innerHTML = `
+    <section class="panel section">
+      <div class="section-head"><h2 class="section-title">① ${t('upStep1')}</h2></div>
+      <div class="up-tpl-row">
+        <label class="field">${t('upTemplate')}<select id="upTpl">${opts(upTpls().map(x => [x.id, x.name]), UP.tplId)}</select></label>
+        <div class="up-tpl-btns">${btn('upDownload', '⬇ ' + t('upDownload'), 'button-ghost')}
+          ${canAdd ? btn('upNewTpl', '＋ ' + t('upNewTpl'), 'button-ghost') : ''}
+          ${canAdd && !tpl.std ? btn('upEditTpl', '✎ ' + t('edit'), 'button-ghost') : ''}
+          ${canDel && !tpl.std ? btn('upDelTpl', '🗑 ' + t('del'), 'button-ghost') : ''}</div>
+      </div>
+      <div class="up-chips">${UP_FIELDS.filter(f => tpl.mapping[f]).map(f => `<span class="up-chip ${UP_REQ.indexOf(f) > -1 ? 'req' : ''}"><small>${upFieldLbl(f)}</small><b>${esc(tpl.mapping[f])}</b></span>`).join('')}</div>
+      <p class="subtitle" style="margin-top:8px">${t('upHeaderRow')}: <b>${NI.format(upOpt(tpl, 'headerRow') || 1)}</b> · ${t('upDateOrder')}: <b>${dOrder[upOpt(tpl, 'dateOrder') || 'auto']}</b>
+        · ${t('upDefCurrency')}: <b>${esc(upOpt(tpl, 'currency') || t('upCustCurrency'))}</b>
+        · ${t('upDeliveryDefault')}: <b>${t(upOpt(tpl, 'deliveryDefault') === 'date' ? 'upDlvDate' : 'upDlvEmpty')}</b>
+        ${upOpt(tpl, 'description') ? ' · ' + t('upDefDesc') + ': <b>' + esc(upOpt(tpl, 'description')) + '</b>' : ''}</p>
+    </section>
+    <section class="panel section">
+      <div class="section-head"><h2 class="section-title">② ${t('upStep2')}</h2>${UP.fileName ? `<span class="badge blue">${esc(UP.fileName)} · ${NI.format((UP.raw || []).length)} ${t('upRows')}</span>` : ''}</div>
+      <label class="field">${t('chooseFile')}<input type="file" id="upFile" accept=".xlsx,.xls,.csv"></label>
+      <div id="upMap"></div>
+    </section>
+    <section class="panel section" id="upStep3" ${UP.raw ? '' : 'hidden'}>
+      <div class="section-head"><h2 class="section-title">③ ${t('upStep3')}</h2></div>
+      <div id="upPrev"></div>
+      <div class="up-actions">${can('post') ? `<label class="check"><input type="checkbox" id="upPost">${t('invPostNow')}</label>` : ''}
+        <button type="button" class="button-primary" data-act="upSave" id="upSave" disabled>${t('save')}</button></div>
+    </section>
+    <section class="panel section">
+      <div class="section-head"><h2 class="section-title">${t('upLog')}</h2></div>
+      ${upLogTable()}
+    </section>`;
+  enhance($('#upBody'));
+  if (UP.raw) { renderUpMap(); upCheck(); }
+}
+function upLogTable() {
+  const rows = (UP.data && UP.data.uploads) || [];
+  const stPill = v => pill(t('up_' + v), { Draft: 'watch', Posted: 'healthy', Partial: 'info', Deleted: 'neutral' }[v] || 'neutral');
+  return table('uploads', [{ k: 'id', l: t('upNo') }, { k: 'date', l: t('f_date') }, { k: 'user', l: t('upBy') }, { k: 'template', l: t('upTemplate') },
+    { k: 'fileName', l: t('upFile'), cls: 'clip' }, { k: 'count', l: t('upCount'), num: true, f: (v, x) => NI.format(x.active) + (x.active !== v ? ` <small class="muted">/ ${NI.format(v)}</small>` : '') },
+    { k: 'total', l: t('invTotal') + ' ' + localCur(), num: true }, { k: 'status', l: t('f_postStatus'), f: stPill }], rows, {
+    sortable: false,
+    actions: r => (r.draft && can('post') ? `<button data-act="upPostBatch" title="${t('post')}">⇪</button>` : '') +
+      (r.active && can('delete') && (!r.posted || S.user.isAdmin) ? `<button data-act="upDelBatch" title="${t('del')}">🗑</button>` : '')
+  });
+}
+function readUploadFile(file) {
+  if (!file) return;
+  if (typeof XLSX === 'undefined') { toast(t('xlsxMissing'), 'error'); return; }
+  const reader = new FileReader();
+  reader.onload = e => { UP.buf = e.target.result; UP.fileName = file.name; upParse(true); };
+  reader.readAsArrayBuffer(file);
+}
+/** Reads the file with the template's header row and maps its columns. */
+function upParse(rerender) {
+  const tpl = upTpl();
+  UP.raw = sheetRows(UP.buf, UP.fileName, upOpt(tpl, 'headerRow') || 1);
+  UP.heads = UP.raw.length ? Object.keys(UP.raw[0]).filter(h => !/^__EMPTY/.test(h)) : [];
+  UP.map = {};
+  UP_FIELDS.forEach(f => {
+    const want = normHead(tpl.mapping[f] || ''), alias = (INV_COLS.find(c => c[0] === f) || [])[2] || [];
+    UP.map[f] = (want && UP.heads.find(h => normHead(h) === want)) || UP.heads.find(h => alias.indexOf(normHead(h)) > -1) || '';
+  });
+  if (rerender) renderUpload(); else { renderUpMap(); upCheck(); }
+}
+function renderUpMap() {
+  const box = $('#upMap'); if (!box) return;
+  const tpl = upTpl();
+  if (!UP.raw.length) { box.innerHTML = `<div class="panel notice danger">⛔ ${t('invNoRows')}</div>`; return; }
+  box.innerHTML = `<h3 class="section-title" style="margin:14px 0 8px;font-size:12px">${t('upMapTitle')}</h3>
+    <div class="up-map">${UP_FIELDS.map(f => {
+      const miss = UP_REQ.indexOf(f) > -1 && !UP.map[f], guessed = UP.map[f] && tpl.mapping[f] && normHead(UP.map[f]) !== normHead(tpl.mapping[f]);
+      return `<label class="field ${miss ? 'bad' : ''}"><span>${upFieldLbl(f)}${UP_REQ.indexOf(f) > -1 ? ' <span class="req">*</span>' : ''}</span>
+        <select data-upmap="${f}"><option value="">${t('upNotInFile')}</option>${opts(UP.heads.map(h => [h, h]), UP.map[f])}</select>
+        ${guessed ? `<small class="muted">${t('upGuessed', { h: esc(tpl.mapping[f]) })}</small>` : ''}</label>`;
+    }).join('')}</div>
+    ${can('add') ? `<div style="margin-top:10px">${btn('upSaveMap', '💾 ' + t('upSaveMap'), 'button-ghost')}</div>` : ''}`;
+  enhance(box);
+}
+function upBuildRows() {
+  const tpl = upTpl(), cur = upOpt(tpl, 'currency'), dlv = upOpt(tpl, 'deliveryDefault') === 'date', desc = upOpt(tpl, 'description');
+  const empty = v => v === '' || v == null;
+  return UP.raw.map(r => {
+    const o = {};
+    UP_FIELDS.forEach(f => { if (UP.map[f]) o[f] = r[UP.map[f]]; });
+    if (!Object.values(o).some(v => !empty(v))) return null;
+    if (empty(o.currency) && cur) o.currency = cur;
+    if (empty(o.deliveryDate) && dlv) o.deliveryDate = o.date;
+    if (empty(o.description) && desc) o.description = desc;
+    return o;
+  }).filter(Boolean);
+}
+async function upCheck() {
+  const box = $('#upPrev'), b = $('#upSave'); if (!box) return;
+  b.disabled = true; UP.check = null;
+  const miss = UP_REQ.filter(f => !UP.map[f]);
+  if (miss.length) { box.innerHTML = `<div class="panel notice danger">⛔ ${t('upMissing', { f: miss.map(upFieldLbl).join('، ') })}</div>`; return; }
+  UP.rows = upBuildRows();
+  if (!UP.rows.length) { box.innerHTML = `<div class="panel notice danger">⛔ ${t('invNoRows')}</div>`; return; }
+  box.innerHTML = `<div class="skeleton">${t('loading')}</div>`;
+  const c = await call('saveInvoiceBatch', UP.rows, false, true, { page: 'invupload', dateOrder: upOpt(upTpl(), 'dateOrder') });
+  if (!$('#upPrev')) return;
+  UP.check = c;
+  box.innerHTML = invPreviewHtml(c);
+  b.disabled = !c.valid; b.textContent = t('invSaveN', { n: NI.format(c.valid) });
+}
+async function upSave() {
+  const b = $('#upSave'); b.disabled = true;
+  const tpl = upTpl(), post = !!($('#upPost') && $('#upPost').checked);
+  try {
+    const r = await call('saveInvoiceBatch', UP.rows, post, false, { page: 'invupload', template: tpl.name, fileName: UP.fileName, dateOrder: upOpt(tpl, 'dateOrder') });
+    toast(t('upSaved', { n: NI.format(r.saved), id: r.uploadId }) + (r.skipped ? ' — ' + t('invSkipped', { n: NI.format(r.skipped) }) : ''));
+    Object.assign(UP, { buf: null, fileName: '', raw: null, heads: [], map: {}, rows: [], check: null }); // the same file is not uploaded twice by mistake
+    loadUploadPage();
+  } catch (e) { b.disabled = false; }
+}
+/** Template editor; from = { mapping, options } to start from (e.g. the current file mapping). */
+function openTplEditor(tpl, from) {
+  const src = from || tpl || { mapping: {}, options: {} }, o = src.options || {}; // a new template starts empty (the standard names show as hints)
+  S.tplEdit = tpl && !tpl.std ? tpl.id : '';
+  openModal(`<div class="drawer-head"><h2>${S.tplEdit ? '✎ ' : '＋ '}${t('upTplTitle')}</h2><button class="icon-button" data-act="closeModal">×</button></div>
+    <p class="subtitle">${t('upTplHint')}</p>
+    <form class="form-panel" id="tplForm" style="padding:10px 0 0">
+      <label class="field"><span>${t('upTplName')} <span class="req">*</span></span><input name="name" required value="${esc(S.tplEdit ? tpl.name : '')}"></label>
+      <h3 class="section-title" style="margin:6px 0 0;font-size:12px">${t('upTplCols')}</h3>
+      <div class="form-grid">${UP_FIELDS.map(f => `<label class="field"><span>${upFieldLbl(f)}${UP_REQ.indexOf(f) > -1 ? ' <span class="req">*</span>' : ''}</span>
+        <input name="m_${f}" value="${esc((src.mapping || {})[f] || '')}" placeholder="${esc((INV_COLS.find(c => c[0] === f) || [])[1] || '')}" ${UP_REQ.indexOf(f) > -1 ? 'required' : ''}></label>`).join('')}</div>
+      <h3 class="section-title" style="margin:6px 0 0;font-size:12px">${t('upTplOpts')}</h3>
+      <div class="form-grid">
+        <label class="field">${t('upHeaderRow')}<input name="headerRow" type="number" min="1" max="50" value="${esc(o.headerRow || 1)}"></label>
+        <label class="field">${t('upDateOrder')}<select name="dateOrder">${opts([['auto', t('upDateAuto')], ['dmy', t('upDateDmy')], ['mdy', t('upDateMdy')]], o.dateOrder || 'auto')}</select></label>
+        <label class="field">${t('upDefCurrency')}<select name="currency"><option value="">${t('upCustCurrency')}</option>${opts(currencyOpts(), o.currency || '')}</select></label>
+        <label class="field">${t('upDeliveryDefault')}<select name="deliveryDefault">${opts([['', t('upDlvEmpty')], ['date', t('upDlvDate')]], o.deliveryDefault || '')}</select></label>
+        <label class="field span2">${t('upDefDesc')}<input name="description" value="${esc(o.description || '')}" placeholder="${t('upDefDescHint')}"></label>
+      </div>
+      <div class="form-actions"><button type="button" class="button-ghost" data-act="closeModal">${t('cancel')}</button><button class="button-primary" type="submit">${t('save')}</button></div>
+    </form>`, true);
+}
+async function submitTpl(form) {
+  const E = form.elements, b = form.querySelector('button[type=submit]'); b.disabled = true;
+  try {
+    const id = await call('saveUploadTemplate', { id: S.tplEdit, name: E.name.value.trim(),
+      mapping: Object.fromEntries(UP_FIELDS.map(f => [f, E['m_' + f].value.trim()])),
+      options: { headerRow: +E.headerRow.value || 1, dateOrder: E.dateOrder.value, currency: E.currency.value, deliveryDefault: E.deliveryDefault.value, description: E.description.value.trim() } });
+    closeModal(); toast(t('upTplSaved'));
+    UP.tplId = id;
+    UP.data = await call('getInvoiceUploadPage');
+    if (UP.buf) upParse(true); else renderUpload();
+  } catch (e) { b.disabled = false; }
+}
+function upDownloadTpl() {
+  if (typeof XLSX === 'undefined') { toast(t('xlsxMissing'), 'error'); return; }
+  const tpl = upTpl(), fields = UP_FIELDS.filter(f => tpl.mapping[f]);
+  const c = S.lookups.customers[0] || { account: 'C0001', currency: localCur() };
+  const sample = { account: c.account, voucher: 'INV-0001', date: today(), dueDate: today(), deliveryDate: today(), amount: 1000, currency: c.currency || localCur(), exchange: '', description: 'Invoice' };
+  const pad = Array.from({ length: (upOpt(tpl, 'headerRow') || 1) - 1 }, () => []);
+  const ws = XLSX.utils.aoa_to_sheet(pad.concat([fields.map(f => tpl.mapping[f]), fields.map(f => sample[f])]));
+  ws['!cols'] = fields.map(() => ({ wch: 18 }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Invoices');
+  XLSX.writeFile(wb, 'invoices_' + String(tpl.name).replace(/[\\/:*?"<>|\s]+/g, '_') + '.xlsx');
+}
+
 function invBatchDialog() {
   INV.rows = null; INV.check = null;
   openModal(`<div class="drawer-head"><h2>📥 ${t('invBatchTitle')}</h2><button class="icon-button" data-act="closeModal">×</button></div>
@@ -1357,10 +1566,15 @@ function readInvoiceFile(file) {
 }
 function renderInvoicePreview() {
   const c = INV.check;
+  $('#invPrev').innerHTML = invPreviewHtml(c);
+  const b = $('#invSave'); b.disabled = !c.valid; b.textContent = t('invSaveN', { n: NI.format(c.valid) });
+}
+/** Validation table of a bulk-invoice file (shared by the dialog and the upload page). */
+function invPreviewHtml(c) {
   const ie = r => r.errors.length ? `<span class="badge red">${r.errors.map(x => t('ie_' + x)).join('، ')}</span>` : '<span class="badge green">✓</span>';
   const td = (l, v, cls) => `<td data-l="${l}"${cls ? ` class="${cls}"` : ''}>${v}</td>`;
   const cols = [t('line'), t('f_account'), t('f_name'), t('f_voucher'), t('f_date'), t('f_dueDate'), t('f_deliveryDate'), t('f_amountCur'), t('f_currency'), t('debit'), t('rowStatus')];
-  $('#invPrev').innerHTML = `
+  return `
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
       <span class="badge green">${t('invValid')}: ${NI.format(c.valid)}</span>
       ${c.invalid ? `<span class="badge red">${t('invInvalid')}: ${NI.format(c.invalid)}</span>` : ''}
@@ -1368,7 +1582,6 @@ function renderInvoicePreview() {
     <div class="table-wrap"><table class="cards"><thead><tr>${cols.map((h, i) => `<th class="${i === 7 || i === 9 ? 'num' : ''}">${h}</th>`).join('')}</tr></thead><tbody>
       ${c.rows.map(r => `<tr class="${r.errors.length ? 'row-err' : ''}">${[r.line, esc(r.account), bdi(r.name), esc(r.voucher), esc(r.date), esc(r.dueDate), esc(r.deliveryDate),
         numCell(r.amount), esc(r.currency), numCell(r.local), ie(r)].map((v, i) => td(cols[i], v, i === 7 || i === 9 ? 'num' : '')).join('')}</tr>`).join('')}</tbody></table></div>`;
-  const b = $('#invSave'); b.disabled = !c.valid; b.textContent = t('invSaveN', { n: NI.format(c.valid) });
 }
 async function invSave() {
   const b = $('#invSave'); b.disabled = true;
@@ -1613,6 +1826,12 @@ const VIEWS = {
       can('add') && btn('invBatch', '📥 ' + t('invBatch'), 'button-ghost'),
       can('add') && btn('newTx', '＋ ' + t('addTransaction')), exportBtn(), btn('print', '🖨 ' + t('print'), 'button-ghost')]) + listBlock('transactions'));
     loadList('transactions');
+  },
+
+  invupload() {
+    setContent(heading('invupload', [hasPage('transactions') && `<button class="button-ghost" data-go="transactions">⇄ ${t('p_transactions')}</button>`]) +
+      '<div id="upBody"><div class="skeleton">' + t('loading') + '</div></div>');
+    loadUploadPage();
   },
 
   adjustments() {
@@ -2106,7 +2325,7 @@ const IMP_KEY = { Customers: 'Customer account', Transactions: 'Customer account
  * (no browser time-zone shift, which used to move dates to the previous day 23:59).
  */
 /** First sheet of an Excel/CSV file → row objects; date cells become 'yyyy-mm-dd' text (no timezone drift). */
-function sheetRows(buf, name) {
+function sheetRows(buf, name, headerRow) {
     const wb = XLSX.read(new Uint8Array(buf), { type: 'array', cellDates: false, cellNF: true, raw: /\.csv$/i.test(name) });
     const ws = wb.Sheets[wb.SheetNames[0]];
     Object.keys(ws).forEach(addr => {
@@ -2120,7 +2339,7 @@ function sheetRows(buf, name) {
         ws[addr] = { t: 's', v: txt, w: txt };
       }
     });
-    return XLSX.utils.sheet_to_json(ws, { defval: '', raw: true }).map(r => {
+    return XLSX.utils.sheet_to_json(ws, { defval: '', raw: true, range: Math.max(0, (headerRow || 1) - 1) }).map(r => {
       const o = {};
       Object.keys(r).forEach(k => { o[String(k).trim()] = typeof r[k] === 'string' ? r[k].trim() : r[k]; });
       return o;
@@ -2875,7 +3094,30 @@ const ACT = {
         <div class="form-actions"><button type="button" class="button-ghost" data-act="dlvClear">${t('clearDate')}</button><button class="button-primary" type="submit">${t('save')}</button></div>
       </form>`);
   },
-  invBatch: invBatchDialog, invTemplate, invSave,
+  invBatch: () => hasPage('invupload') ? go('invupload') : invBatchDialog(), invTemplate, invSave,
+  upDownload: upDownloadTpl, upSave, upNewTpl: () => openTplEditor(null),
+  upEditTpl: () => openTplEditor(upTpl()),
+  upSaveMap() { // the current file's columns → a new (or the selected) template
+    const tpl = upTpl(), mapping = {};
+    UP_FIELDS.forEach(f => { if (UP.map[f]) mapping[f] = UP.map[f]; });
+    openTplEditor(tpl.std ? null : tpl, { mapping, options: tpl.options });
+  },
+  async upDelTpl() {
+    const tpl = upTpl();
+    if (tpl.std || !confirm(t('upDelTplQ', { n: tpl.name }))) return;
+    await call('deleteUploadTemplate', tpl.id); toast(t('deleted'));
+    UP.tplId = 'std'; loadUploadPage();
+  },
+  async upPostBatch(el) {
+    const { row } = rowOf(el);
+    if (!confirm(t('upPostQ', { id: row.id, n: NI.format(row.draft) }))) return;
+    const n = await call('postInvoiceUpload', row.id); toast(t('postedN', { n })); loadUploadPage();
+  },
+  async upDelBatch(el) {
+    const { row } = rowOf(el);
+    if (!confirm(t('upDelQ', { id: row.id, n: NI.format(row.active) }))) return;
+    const n = await call('deleteInvoiceUpload', row.id); toast(t('upDeletedN', { n: NI.format(n) })); loadUploadPage();
+  },
   async dlvClear() { const f = $('#dlvForm'); f.elements.d.value = ''; await saveDelivery(f); },
   openAdj(el) { openAdj(el.dataset.id); },
   adjAddLine() {
@@ -3036,6 +3278,9 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'invFile') { readInvoiceFile(e.target.files[0]); return; }
+  if (e.target.id === 'upFile') { readUploadFile(e.target.files[0]); return; }
+  if (e.target.id === 'upTpl') { UP.tplId = e.target.value; if (UP.buf) upParse(true); else renderUpload(); return; }
+  if (e.target.dataset && e.target.dataset.upmap) { UP.map[e.target.dataset.upmap] = e.target.value; renderUpMap(); upCheck(); return; }
   if (e.target.classList.contains('cb-input') || e.target.matches('input[data-num]')) return;
   if (e.target.form && e.target.form.id === 'recForm' && FORM && FORM.entity === 'Transactions' && e.target.name === 'currency') { txFormCalc(e.target.form, 'currency'); return; }
   if (e.target.form && e.target.form.id === 'recForm' && FORM && FORM.entity === 'Currencies' && e.target.name === 'code') {
@@ -3114,6 +3359,7 @@ document.addEventListener('submit', async e => {
   else if (e.target.id === 'recForm') submitForm(e.target);
   else if (e.target.id === 'rcForm') submitReceipt(e.target);
   else if (e.target.id === 'iaForm') submitInvAdj(e.target);
+  else if (e.target.id === 'tplForm') submitTpl(e.target);
   else if (e.target.id === 'adjForm') submitAdj(e.target);
   else if (e.target.id === 'dlvForm') saveDelivery(e.target);
   else if (e.target.id === 'msgForm') submitMessage(e.target);

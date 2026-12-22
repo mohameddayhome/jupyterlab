@@ -38,7 +38,9 @@ const SCHEMA = {
     // One collection receipt for several customers (v16): its lines share the voucher and this id.
     ['receiptGroup', 'Receipt group'],
     // Invoice adjustment (v18): the original invoice an increase / decrease belongs to.
-    ['refInvoice', 'Original invoice']
+    ['refInvoice', 'Original invoice'],
+    // Bulk invoice upload (v19): the upload batch the invoice came from.
+    ['uploadId', 'Upload no']
   ],
   CustomerGroups: [['groupId', 'GroupId'], ['groupName', 'GroupName']],
   Users: [
@@ -73,29 +75,34 @@ const SCHEMA = {
     ['account', 'Customer account'], ['replyTo', 'ReplyTo'], ['createdAt', 'Created At'], ['readBy', 'ReadBy'], ['deletedBy', 'DeletedBy']
   ],
   Currencies: [['code', 'Code'], ['name', 'Name'], ['rate', 'Rate to reporting currency'], ['active', 'Active'], ['updatedAt', 'Updated At']],
-  Settings: [['key', 'Key'], ['value', 'Value']]
+  Settings: [['key', 'Key'], ['value', 'Value']],
+  // Bulk invoice upload page (v19): saved Excel templates (column mapping + options) and the log of uploads.
+  UploadTemplates: [['id', 'TemplateId'], ['name', 'Name'], ['mapping', 'Mapping (JSON)'], ['options', 'Options (JSON)'],
+    ['updatedBy', 'Updated By'], ['updatedAt', 'Updated At']],
+  InvoiceUploads: [['id', 'UploadNo'], ['date', 'Date'], ['user', 'User'], ['template', 'Template'], ['fileName', 'File'],
+    ['count', 'Invoices'], ['total', 'Total (local)'], ['status', 'Status'], ['createdAt', 'Created At']]
 };
 
-const ID_FIELD = { Customers: 'account', Transactions: 'rowId', CustomerGroups: 'groupId', Users: 'userId', FollowUps: 'id', Currencies: 'code', Allocations: 'id', Messages: 'id', Adjustments: 'id' };
+const ID_FIELD = { Customers: 'account', Transactions: 'rowId', CustomerGroups: 'groupId', Users: 'userId', FollowUps: 'id', Currencies: 'code', Allocations: 'id', Messages: 'id', Adjustments: 'id', UploadTemplates: 'id', InvoiceUploads: 'id' };
 const DATE_FIELDS = ['date', 'dueDate', 'createdAt', 'updatedAt', 'postedAt', 'lastLogin', 'actionDate', 'promiseDate', 'chequeDate', 'deliveryDate'];
-const NUMBER_FIELDS = ['amountCur', 'exchange', 'creditMST', 'debitMST', 'creditLimit', 'termsDays', 'promiseAmount', 'rate', 'amount', 'lines', 'debit', 'credit', 'lineNo'];
+const NUMBER_FIELDS = ['amountCur', 'exchange', 'creditMST', 'debitMST', 'creditLimit', 'termsDays', 'promiseAmount', 'rate', 'amount', 'lines', 'debit', 'credit', 'lineNo', 'count', 'total'];
 const BOOL_FIELDS = ['isDeleted', 'canAdd', 'canEdit', 'canDelete', 'canPost', 'isCollector', 'active'];
 
-const ALL_PAGES = ['dashboard', 'customers', 'transactions', 'receipts', 'adjustments', 'groups', 'statement', 'balances', 'paid',
+const ALL_PAGES = ['dashboard', 'customers', 'transactions', 'invupload', 'receipts', 'adjustments', 'groups', 'statement', 'balances', 'paid',
   'overdue', 'opening', 'credit', 'followup', 'collection', 'collections', 'performance', 'currencies', 'import', 'users'];
 const PAY_METHODS = ['Cash', 'Cheque', 'Transfer'];
 /** Actions that make sense on each page (permissions matrix). */
 const PAGE_ACTIONS = {
   customers: ['add', 'edit', 'delete'], transactions: ['add', 'edit', 'delete', 'post'], receipts: ['add', 'edit', 'delete', 'post'],
   groups: ['add', 'edit', 'delete'], followup: ['add', 'edit', 'delete'], currencies: ['add', 'edit', 'delete'], import: ['add', 'delete'],
-  adjustments: ['add', 'edit', 'delete', 'post']
+  adjustments: ['add', 'edit', 'delete', 'post'], invupload: ['add', 'delete', 'post']
 };
 
 // Which entity each page edits (used for permission checks on writes).
 const ENTITY_PAGE = { Customers: 'customers', Transactions: 'transactions', CustomerGroups: 'groups', FollowUps: 'followup', Users: 'users', Currencies: 'currencies', Adjustments: 'adjustments' };
 
 /** Must match CLIENT_VERSION in Script.html — a mismatch means Code.gs was not updated/deployed. */
-const APP_VERSION = '18';
+const APP_VERSION = '19';
 function getVersion() { return APP_VERSION; }
 /** Public branding for the sign-in screen (no login needed, nothing sensitive). */
 function getBranding() {
@@ -741,12 +748,15 @@ function deleteRecord(token, entity, id) {
  * check = true → validate only (preview). Otherwise the valid rows are saved as type "Invoice"
  * (posted at once when post = true and the user may post); invalid rows are skipped and reported.
  */
-function saveInvoiceBatch(token, rows, post, check) {
-  const user = auth_(token, 'transactions');
-  requireAction_(user, 'add', 'transactions');
-  if (post && !check) requireAction_(user, 'post', 'transactions');
+function saveInvoiceBatch(token, rows, post, check, meta) {
+  meta = meta || {};
+  const page = meta.page === 'invupload' ? 'invupload' : 'transactions'; // the upload page or the transactions-page dialog
+  const user = auth_(token, page);
+  requireAction_(user, 'add', page);
+  if (post && !check) requireAction_(user, 'post', page);
   if (!Array.isArray(rows) || !rows.length) throw new Error('REQUIRED_FIELDS');
   if (rows.length > 5000) throw new Error('TOO_MANY_ROWS');
+  if (['dmy', 'mdy', 'auto'].indexOf(meta.dateOrder) > -1) DATE_ORDER = meta.dateOrder; // text dates in the file
   const run = function () {
     const cmap = {};
     visibleCustomers_(user).forEach(function (c) { cmap[c.account] = c; });
@@ -786,19 +796,154 @@ function saveInvoiceBatch(token, rows, post, check) {
     const ok = out.filter(function (r) { return !r.errors.length; });
     if (check) return { rows: out, valid: ok.length, invalid: out.length - ok.length, total: round2_(sum_(ok, 'local')), local: fx.local };
     const now = new Date(), who = user.fullName || user.username;
+    let uploadId = '';
+    if (page === 'invupload' && ok.length) {
+      uploadId = nextUploadNo_();
+      appendRows('InvoiceUploads', [{ id: uploadId, date: now, user: who, template: String(meta.template || '').slice(0, 100),
+        fileName: String(meta.fileName || '').slice(0, 200), count: ok.length, total: round2_(sum_(ok, 'local')),
+        status: post ? 'Posted' : 'Draft', createdAt: now }]);
+    }
     appendRows('Transactions', ok.map(function (r) {
       return {
-        voucher: r.voucher, type: 'Invoice', account: r.account, date: r.date, dueDate: r.dueDate, deliveryDate: r.deliveryDate,
+        uploadId: uploadId, voucher: r.voucher, type: 'Invoice', account: r.account, date: r.date, dueDate: r.dueDate, deliveryDate: r.deliveryDate,
         description: r.description, currency: r.currency, exchange: r.exchange, amountCur: -r.amount, debitMST: r.local, creditMST: 0,
         rowId: Utilities.getUuid(), userAdd: user.username, createdById: user.userId, createdByName: who, createdAt: now,
         updatedByName: who, updatedAt: now, isDeleted: false,
         postStatus: post ? 'Posted' : 'Draft', postedBy: post ? who : '', postedAt: post ? now : ''
       };
     }));
-    return { saved: ok.length, skipped: out.length - ok.length, posted: post ? ok.length : 0,
+    return { saved: ok.length, skipped: out.length - ok.length, posted: post ? ok.length : 0, uploadId: uploadId,
       errors: out.filter(function (r) { return r.errors.length; }).map(function (r) { return { line: r.line, voucher: r.voucher, errors: r.errors }; }) };
   };
   return check ? run() : withLock_(run);
+}
+
+// ───────────────────────────── Bulk invoice upload page ─────────────────────────────
+function nextUploadNo_() {
+  let max = 0;
+  readTable('InvoiceUploads').forEach(function (u) { const m = String(u.id || '').match(/^UP-(\d+)$/); if (m) max = Math.max(max, +m[1]); });
+  return 'UP-' + ('00000' + (max + 1)).slice(-6);
+}
+const UPLOAD_FIELDS = ['account', 'voucher', 'date', 'dueDate', 'deliveryDate', 'amount', 'currency', 'exchange', 'description'];
+
+/** Saved upload templates + the upload log (with the live state of each batch's invoices). */
+function getInvoiceUploadPage(token) {
+  const user = auth_(token, 'invupload');
+  const parse = function (v) { try { return v ? JSON.parse(v) : {}; } catch (e) { return {}; } };
+  const templates = readTable('UploadTemplates').map(function (x) {
+    return { id: x.id, name: x.name, mapping: parse(x.mapping), options: parse(x.options), updatedBy: x.updatedBy, updatedAt: x.updatedAt };
+  }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+  const visible = {};
+  visibleCustomers_(user).forEach(function (c) { visible[c.account] = true; });
+  const live = {};
+  readTable('Transactions').forEach(function (t) {
+    if (!t.uploadId) return;
+    const x = live[t.uploadId] = live[t.uploadId] || { active: 0, posted: 0, draft: 0, hidden: 0 };
+    if (t.isDeleted) return;
+    x.active++; if (t.postStatus === 'Posted') x.posted++; else x.draft++;
+    if (!visible[t.account]) x.hidden++;
+  });
+  const uploads = readTable('InvoiceUploads').map(function (u) {
+    const x = live[u.id] || { active: 0, posted: 0, draft: 0, hidden: 0 };
+    return { id: u.id, date: u.createdAt || u.date, user: u.user, template: u.template, fileName: u.fileName, count: u.count, total: u.total,
+      active: x.active, posted: x.posted, draft: x.draft, status: !x.active ? 'Deleted' : !x.draft ? 'Posted' : x.posted ? 'Partial' : 'Draft' };
+  }).filter(function (u) { return user.isAdmin || !(live[u.id] && live[u.id].hidden); })
+    .sort(function (a, b) { return String(a.id) < String(b.id) ? 1 : -1; }).slice(0, 200);
+  return { templates: templates, uploads: uploads };
+}
+
+function saveUploadTemplate(token, tpl) {
+  const user = auth_(token, 'invupload');
+  requireAction_(user, 'add', 'invupload');
+  const name = String(tpl && tpl.name || '').trim();
+  if (!name) throw new Error('REQUIRED_FIELDS');
+  const mapping = {};
+  UPLOAD_FIELDS.forEach(function (f) { const v = String((tpl.mapping || {})[f] || '').trim(); if (v) mapping[f] = v.slice(0, 120); });
+  ['account', 'voucher', 'date', 'amount'].forEach(function (f) { if (!mapping[f]) throw new Error('TEMPLATE_REQUIRED: ' + f); });
+  const o = tpl.options || {};
+  const options = {
+    headerRow: Math.max(1, Math.min(50, Math.round(+o.headerRow || 1))),
+    dateOrder: ['dmy', 'mdy', 'auto'].indexOf(o.dateOrder) > -1 ? o.dateOrder : 'auto',
+    currency: String(o.currency || '').trim().toUpperCase().slice(0, 10),
+    deliveryDefault: o.deliveryDefault === 'date' ? 'date' : '',
+    description: String(o.description || '').trim().slice(0, 200)
+  };
+  return withLock_(function () {
+    const all = readTable('UploadTemplates');
+    if (all.some(function (x) { return x.id !== tpl.id && String(x.name).trim().toLowerCase() === name.toLowerCase(); })) throw new Error('DUPLICATE_ID');
+    const rec = { name: name, mapping: JSON.stringify(mapping), options: JSON.stringify(options), updatedBy: user.fullName || user.username, updatedAt: new Date() };
+    const row = tpl.id ? findRow_('UploadTemplates', tpl.id) : -1;
+    if (row > -1) { updateRow_('UploadTemplates', row, rec); rec.id = tpl.id; }
+    else { rec.id = Utilities.getUuid(); appendRows('UploadTemplates', [rec]); }
+    return rec.id;
+  });
+}
+
+function deleteUploadTemplate(token, id) {
+  const user = auth_(token, 'invupload');
+  requireAction_(user, 'delete', 'invupload');
+  return withLock_(function () {
+    const row = findRow_('UploadTemplates', id);
+    if (row < 0) throw new Error('NOT_FOUND');
+    invalidate_(); sheet_('UploadTemplates').deleteRow(row);
+    return true;
+  });
+}
+
+/** Applies the same patch to many Transactions rows (by rowId) with one read and one write. */
+function patchTransactions_(ids, patch) {
+  if (!ids.length) return;
+  const set = {};
+  ids.forEach(function (id) { set[id] = true; });
+  invalidate_();
+  const sh = sheet_('Transactions'), hm = headerMap_(sh), idx = fieldIndex_('Transactions', hm);
+  const range = sh.getRange(2, 1, sh.getLastRow() - 1, hm.headers.length), values = range.getValues();
+  values.forEach(function (row) {
+    if (!set[String(row[idx.rowId])]) return;
+    for (const k in patch) if (idx[k] !== undefined) row[idx[k]] = toSheetValue_(k, patch[k]);
+  });
+  range.setValues(values);
+}
+
+/** Rows of an upload batch the user may act on (every customer must be visible to them). */
+function uploadRows_(user, id) {
+  const rows = readTable('Transactions').filter(function (t) { return t.uploadId === id && !t.isDeleted; });
+  rows.forEach(function (t) { assertCustomerVisible_(user, t.account); });
+  return rows;
+}
+
+/** Deletes a whole upload (wrong file, wrong template). Posted invoices block it unless an admin. */
+function deleteInvoiceUpload(token, id) {
+  const user = auth_(token, 'invupload');
+  requireAction_(user, 'delete', 'invupload');
+  return withLock_(function () {
+    const rows = uploadRows_(user, id);
+    if (!user.isAdmin && rows.some(function (t) { return t.postStatus === 'Posted'; })) throw new Error('POSTED_LOCKED');
+    const paid = allocationsByPayment_(), vouchers = {};
+    rows.forEach(function (t) { vouchers[t.account + '|' + t.voucher] = true; });
+    const linked = Object.keys(paid).some(function (k) { return paid[k].some(function (a) { return vouchers[a.account + '|' + a.invoiceVoucher]; }); });
+    if (linked) throw new Error('UPLOAD_HAS_RECEIPTS');
+    if (readTable('Transactions').some(function (t) { return !t.isDeleted && isInvAdj_(t) && vouchers[t.account + '|' + t.refInvoice]; })) throw new Error('UPLOAD_HAS_ADJ');
+    const now = new Date(), who = user.fullName || user.username;
+    patchTransactions_(rows.map(function (t) { return t.rowId; }), { isDeleted: true, updatedByName: who, updatedAt: now });
+    const r = findRow_('InvoiceUploads', id);
+    if (r > -1) updateRow_('InvoiceUploads', r, { status: 'Deleted' });
+    return rows.length;
+  });
+}
+
+/** Posts every draft invoice of an upload. */
+function postInvoiceUpload(token, id) {
+  const user = auth_(token, 'invupload');
+  requireAction_(user, 'post', 'invupload');
+  return withLock_(function () {
+    const rows = uploadRows_(user, id).filter(function (t) { return t.postStatus === 'Draft'; });
+    const now = new Date(), who = user.fullName || user.username;
+    patchTransactions_(rows.map(function (t) { return t.rowId; }), { postStatus: 'Posted', postedBy: who, postedAt: now });
+    const r = findRow_('InvoiceUploads', id);
+    if (r > -1) updateRow_('InvoiceUploads', r, { status: 'Posted' });
+    return rows.length;
+  });
 }
 
 function postTransactions(token, ids, unpost, page) {

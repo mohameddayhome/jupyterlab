@@ -2,7 +2,7 @@
 /* ═══════════════════════════ CRM Console — client ═══════════════════════════ */
 
 /** Must match APP_VERSION in Code.gs. */
-const CLIENT_VERSION = '26';
+const CLIENT_VERSION = '27';
 
 // ───────── Translations (Arabic default, English toggle) ─────────
 const I18N = {
@@ -201,6 +201,7 @@ const I18N = {
     f_payMethod: 'طريقة التحصيل', f_chequeNo: 'رقم الشيك', f_chequeDate: 'تاريخ استحقاق الشيك', f_bankName: 'البنك',
     f_payRef: 'رقم الحوالة / المرجع', f_collectedBy: 'المحصّل', allocText: 'الفواتير المسددة',
     collect: 'تسجيل تحصيل', pickInvoices: 'حدد الفاتورة/الفواتير التي يتم التحصيل منها', amountToCollect: 'المبلغ المحصّل (يوزَّع تلقائياً على الأقدم)',
+    advanceShort: 'دفعة مقدمة', advancePay: 'دفعة مقدمة (تحت الحساب)', advanceHint: 'الجزء الزائد عن الفواتير المحددة — يُخصم تلقائيًا من الفواتير القادمة',
     allocated: 'إجمالي الموزّع', onAccount: 'دفعة تحت الحساب (لا توجد فواتير مفتوحة)', noOpenInvoices: 'لا توجد فواتير مفتوحة لهذا العميل',
     postNow: 'ترحيل مباشر', autoNo: 'تلقائي', printReceipt: 'طباعة سند القبض', receiptTitle: 'سند قبض', receiptNo: 'رقم السند',
     receivedFrom: 'استلمنا من السادة', theSumOf: 'مبلغاً وقدره', forInvoices: 'وذلك سداداً للفواتير التالية', receiver: 'المستلم',
@@ -419,6 +420,7 @@ const I18N = {
     f_payMethod: 'Payment method', f_chequeNo: 'Cheque no.', f_chequeDate: 'Cheque due date', f_bankName: 'Bank',
     f_payRef: 'Transfer / reference no.', f_collectedBy: 'Collected by', allocText: 'Invoices paid',
     collect: 'Record collection', pickInvoices: 'Select the invoice(s) being collected', amountToCollect: 'Amount collected (auto-split oldest first)',
+    advanceShort: 'Advance', advancePay: 'Advance payment (on account)', advanceHint: 'The part above the selected invoices — settles the next invoices automatically',
     allocated: 'Total allocated', onAccount: 'Payment on account (no open invoices)', noOpenInvoices: 'This customer has no open invoices',
     postNow: 'Post immediately', autoNo: 'Automatic', printReceipt: 'Print receipt', receiptTitle: 'Receipt voucher', receiptNo: 'Receipt no.',
     receivedFrom: 'Received from', theSumOf: 'The sum of', forInvoices: 'In settlement of the following invoices', receiver: 'Received by',
@@ -522,6 +524,7 @@ const can = (a, page) => {
   if (u.perms) return !!(u.perms[page] && u.perms[page].indexOf(a) > -1);
   return !!u['can' + a[0].toUpperCase() + a.slice(1)]; // users created before per-page permissions
 };
+const advTxt = v => String(v || '').replace(/\bAdvance \(/, t('advanceShort') + ' (');
 /** A row gets a selection box when at least one bulk action applies to it. */
 const canSelect = r => r.postStatus === 'Draft' ? can('post') || can('delete') : can('unpost') || (S.user.isAdmin && can('delete'));
 /** Bulk buttons for a list page (post / unpost / delete the selected rows). */
@@ -1079,7 +1082,7 @@ const LISTS = {
       { k: 'payMethod', l: t('f_payMethod'), f: v => pill(methodName(v), v ? 'info' : 'neutral'), x: r => methodName(r.payMethod) },
       { k: 'creditMST', l: t('amount'), num: true }, { k: 'currency', l: t('f_currency') },
       { k: 'chequeNo', l: t('f_chequeNo') }, { k: 'chequeDate', l: t('f_chequeDate') }, { k: 'bankName', l: t('f_bankName') }, { k: 'payRef', l: t('f_payRef') },
-      { k: 'allocText', l: t('allocText'), cls: 'clip' }, { k: 'collectedBy', l: t('f_collectedBy') },
+      { k: 'allocText', l: t('allocText'), cls: 'clip', f: v => esc(advTxt(v)), x: r => advTxt(r.allocText) }, { k: 'collectedBy', l: t('f_collectedBy') },
       { k: 'postStatus', l: t('f_postStatus'), f: statusPill, x: r => t(r.postStatus) }],
     select: canSelect,
     actions: r => {
@@ -2802,8 +2805,12 @@ function receiptDoc(rc) {
       ${kv(t('f_bankName'), esc(tx.bankName))}${kv(t('f_payRef'), esc(tx.payRef))}
       ${kv(t('f_description'), esc(tx.description))}
     </table>` +
-    (rc.allocations.length ? `<h2>${t('forInvoices')}</h2>${printTableHtml(
-      [{ k: 'invoiceVoucher', l: t('f_voucher') }, { k: 'amount', l: t('amount') + ' ' + localCur(), num: true }], rc.allocations, { amount: sumAlloc })}` : '') +
+    (() => { // invoices paid + the advance payment (what is above them)
+      const adv = Math.round((total - sumAlloc) * 100) / 100;
+      const rows = rc.allocations.concat(adv > 0.005 ? [{ invoiceVoucher: t('advancePay'), amount: adv }] : []);
+      return rows.length ? `<h2>${t('forInvoices')}</h2>${printTableHtml(
+        [{ k: 'invoiceVoucher', l: t('f_voucher') }, { k: 'amount', l: t('amount') + ' ' + localCur(), num: true }], rows, { amount: sumAlloc + Math.max(0, adv) })}` : '';
+    })() +
     `<table class="sign"><tr><td><span>${t('receiver')}: ${esc(tx.createdByName || '')}</span></td><td><span>${t('accountant')}</span></td><td><span>${t('customerSign')}</span></td></tr></table>`;
 }
 /** One receipt voucher covering several customers (same receipt number). */
@@ -2819,7 +2826,7 @@ function receiptGroupDoc(rc) {
     const name = (x.customer || {}).name || '';
     x.allocations.forEach(a => allocs.push({ customer: x.tx.account + ' — ' + name, invoiceVoucher: a.invoiceVoucher, amount: a.amount }));
     const onAcc = amt(x) - x.allocations.reduce((s, a) => s + a.amount, 0);
-    if (onAcc > 0.005) allocs.push({ customer: x.tx.account + ' — ' + name, invoiceVoucher: t('onAccount'), amount: onAcc });
+    if (onAcc > 0.005) allocs.push({ customer: x.tx.account + ' — ' + name, invoiceVoucher: t('advancePay'), amount: onAcc });
   });
   return companyHeader(t('receiptTitle'), [[t('receiptNo'), tx.voucher], [t('f_date'), tx.date], [t('f_status'), t(draft ? 'Draft' : 'Posted')]]) +
     (draft ? `<p><span class="stamp">${t('Draft')}</span></p>` : '') +
@@ -2925,8 +2932,9 @@ async function loadAlloc(line, account) {
       <th class="num">${t('remaining')}</th><th class="num">${t('amount')}</th></tr></thead>
       <tbody>${open.map((i, n) => `<tr><td><input type="checkbox" data-ai="${n}"></td><td><b>${esc(i.voucher)}</b></td><td>${esc(i.date)}</td><td>${esc(i.deliveryDate || '—')}</td>
         <td>${i.days ? daysPill(i.days) : ''}</td><td class="num">${money(i.remaining)}${i.pending ? `<br><small class="cur">${t('Draft')}: ${money(i.pending)}</small>` : ''}</td>
-        <td class="num"><input class="alloc-amt" type="text" inputmode="decimal" data-num data-aamt="${n}"></td></tr>`).join('')}</tbody></table></div>`
-    : `<div class="empty">${t('noOpenInvoices')}</div><label class="field">${t('onAccount')} (${esc(lc)})<input name="onAccount" type="text" inputmode="decimal" data-num></label>`;
+        <td class="num"><input class="alloc-amt" type="text" inputmode="decimal" data-num data-aamt="${n}"></td></tr>`).join('')}</tbody></table></div>
+    <label class="field rc-adv">${t('advancePay')} (${esc(lc)})<input name="onAccount" type="text" inputmode="decimal" data-num placeholder="0"><span class="field-hint">${t('advanceHint')}</span></label>`
+    : `<div class="empty">${t('noOpenInvoices')}</div><label class="field">${t('advancePay')} (${esc(lc)})<input name="onAccount" type="text" inputmode="decimal" data-num></label>`;
   if (ed) { // put back the amounts this receipt already pays
     const left = {};
     ed.allocations.forEach(a => { left[a.invoiceVoucher] = (left[a.invoiceVoucher] || 0) + a.amount; });
@@ -2972,6 +2980,9 @@ function rcDistribute(line, total) {
     el.value = a ? groupDigits(String(Math.round(a * 100) / 100)) : '';
     left -= a;
   });
+  // what is left after paying every open invoice is the advance payment
+  const adv = $('[name=onAccount]', line);
+  if (adv) adv.value = left > 0.005 ? groupDigits(String(Math.round(left * 100) / 100)) : '';
   rcSum();
 }
 async function submitReceipt(form) {

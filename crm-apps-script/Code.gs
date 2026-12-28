@@ -102,7 +102,7 @@ const PAGE_ACTIONS = {
 const ENTITY_PAGE = { Customers: 'customers', Transactions: 'transactions', CustomerGroups: 'groups', FollowUps: 'followup', Users: 'users', Currencies: 'currencies', Adjustments: 'adjustments' };
 
 /** Must match CLIENT_VERSION in Script.html — a mismatch means Code.gs was not updated/deployed. */
-const APP_VERSION = '26';
+const APP_VERSION = '27';
 function getVersion() { return APP_VERSION; }
 /** Public branding for the sign-in screen (no login needed, nothing sensitive). */
 function getBranding() {
@@ -520,7 +520,11 @@ function listRecords(token, entity, opts) {
     rows = rows.filter(function (r) { return r.payMethod || (+r.creditMST > 0 && re.test(r.type)); });
     const al = allocationsByPayment_();
     rows.forEach(function (r) {
-      r.allocText = (al[r.rowId] || []).map(function (a) { return a.invoiceVoucher + ' (' + fmtInt_(a.amount) + ')'; }).join('، ');
+      const list = al[r.rowId] || [];
+      const adv = round2_((+r.creditMST || 0) - (+r.debitMST || 0) - list.reduce(function (n, a) { return n + (+a.amount || 0); }, 0));
+      r.allocText = list.map(function (a) { return a.invoiceVoucher + ' (' + fmtInt_(a.amount) + ')'; })
+        .concat(adv > 0.5 ? ['Advance (' + fmtInt_(adv) + ')'] : []).join('، ');
+      r.advance = adv > 0.005 ? adv : 0;
     });
   }
   if (opts.voucher) {
@@ -1609,7 +1613,8 @@ function saveReceipt(token, r) {
     lines.forEach(function (l) {
       const open = openInvoices_(user, l.account, oldByAcc[l.account] ? oldByAcc[l.account].rowId : '');
       currency = currency || open.currency;
-      if (!l.allocs.length && !(l.onAccount > 0 && !open.invoices.length)) throw new Error('INVOICE_REQUIRED: ' + l.account);
+      // An advance payment (onAccount) may be part of any receipt, with or without invoices paid in the same receipt.
+      if (!l.allocs.length && !(l.onAccount > 0)) throw new Error('INVOICE_REQUIRED: ' + l.account);
       const left = {};
       open.invoices.forEach(function (i) { left[i.voucher] = round2_((left[i.voucher] || 0) + i.remaining); });
       l.allocs.forEach(function (a) {

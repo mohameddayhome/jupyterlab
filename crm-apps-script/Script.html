@@ -2,7 +2,7 @@
 /* ═══════════════════════════ CRM Console — client ═══════════════════════════ */
 
 /** Must match APP_VERSION in Code.gs. */
-const CLIENT_VERSION = '27';
+const CLIENT_VERSION = '28';
 
 // ───────── Translations (Arabic default, English toggle) ─────────
 const I18N = {
@@ -201,7 +201,10 @@ const I18N = {
     f_payMethod: 'طريقة التحصيل', f_chequeNo: 'رقم الشيك', f_chequeDate: 'تاريخ استحقاق الشيك', f_bankName: 'البنك',
     f_payRef: 'رقم الحوالة / المرجع', f_collectedBy: 'المحصّل', allocText: 'الفواتير المسددة',
     collect: 'تسجيل تحصيل', pickInvoices: 'حدد الفاتورة/الفواتير التي يتم التحصيل منها', amountToCollect: 'المبلغ المحصّل (يوزَّع تلقائياً على الأقدم)',
-    advanceShort: 'دفعة مقدمة', advancePay: 'دفعة مقدمة (تحت الحساب)', advanceHint: 'الجزء الزائد عن الفواتير المحددة — يُخصم تلقائيًا من الفواتير القادمة',
+    advanceShort: 'دفعة مقدمة', advTitle: 'الدفعات المقدمة', advReceipt: 'مبلغ السند', advUsed: 'المستخدم منها', advLeftCol: 'المتبقي',
+    advLeft: 'دفعات مقدمة متاحة', stmtAdvPart: 'منها دفعة مقدمة {a}', msgAdvance: 'لديكم دفعات مقدمة غير مستخدمة بقيمة {a}، تُخصم من الفواتير القادمة.',
+    advNote: 'الدفعة المقدمة = الجزء من السند الزائد عن الفواتير المسددة به، وتُخصم تلقائياً من الفواتير التالية (الأقدم فالأحدث). المتبقي = ما لم يُخصم بعد.',
+    openSheet: 'فتح جوجل شيت', openSheetHint: 'فتح ملف Google Sheets الخاص بالتطبيق (للمدير فقط)', advancePay: 'دفعة مقدمة (تحت الحساب)', advanceHint: 'الجزء الزائد عن الفواتير المحددة — يُخصم تلقائيًا من الفواتير القادمة',
     allocated: 'إجمالي الموزّع', onAccount: 'دفعة تحت الحساب (لا توجد فواتير مفتوحة)', noOpenInvoices: 'لا توجد فواتير مفتوحة لهذا العميل',
     postNow: 'ترحيل مباشر', autoNo: 'تلقائي', printReceipt: 'طباعة سند القبض', receiptTitle: 'سند قبض', receiptNo: 'رقم السند',
     receivedFrom: 'استلمنا من السادة', theSumOf: 'مبلغاً وقدره', forInvoices: 'وذلك سداداً للفواتير التالية', receiver: 'المستلم',
@@ -420,7 +423,10 @@ const I18N = {
     f_payMethod: 'Payment method', f_chequeNo: 'Cheque no.', f_chequeDate: 'Cheque due date', f_bankName: 'Bank',
     f_payRef: 'Transfer / reference no.', f_collectedBy: 'Collected by', allocText: 'Invoices paid',
     collect: 'Record collection', pickInvoices: 'Select the invoice(s) being collected', amountToCollect: 'Amount collected (auto-split oldest first)',
-    advanceShort: 'Advance', advancePay: 'Advance payment (on account)', advanceHint: 'The part above the selected invoices — settles the next invoices automatically',
+    advanceShort: 'Advance', advTitle: 'Advance payments', advReceipt: 'Receipt amount', advUsed: 'Used', advLeftCol: 'Remaining',
+    advLeft: 'Available advance', stmtAdvPart: 'incl. advance {a}', msgAdvance: 'You have unused advance payments of {a}, to be deducted from upcoming invoices.',
+    advNote: 'Advance = the part of a receipt above the invoices it pays; it settles the next invoices automatically (oldest first). Remaining = not used yet.',
+    openSheet: 'Open Google Sheet', openSheetHint: 'Open the app\'s Google Sheets file (admin only)', advancePay: 'Advance payment (on account)', advanceHint: 'The part above the selected invoices — settles the next invoices automatically',
     allocated: 'Total allocated', onAccount: 'Payment on account (no open invoices)', noOpenInvoices: 'This customer has no open invoices',
     postNow: 'Post immediately', autoNo: 'Automatic', printReceipt: 'Print receipt', receiptTitle: 'Receipt voucher', receiptNo: 'Receipt no.',
     receivedFrom: 'Received from', theSumOf: 'The sum of', forInvoices: 'In settlement of the following invoices', receiver: 'Received by',
@@ -807,6 +813,7 @@ function renderShell() {
         <span class="eyebrow">${t('eyebrow')}</span>
         <div class="top-actions">
           ${hasPage('customers') ? `<input class="search" id="gsearch" type="search" placeholder="${t('search')}" aria-label="${t('search')}">` : ''}
+          ${S.user.isAdmin ? `<button class="icon-button" data-act="openSheet" title="${t('openSheetHint')}" aria-label="${t('openSheet')}">▦</button>` : ''}
           <button class="icon-button bell" data-go="messages" title="${t('p_messages')}" aria-label="${t('p_messages')}">🔔<span class="bell-badge" id="bellBadge" hidden></span></button>
           <button class="icon-button" data-act="lang" aria-label="Language">${S.lang === 'ar' ? 'EN' : 'ع'}</button>
           <button class="icon-button" data-act="theme" aria-label="Theme">☼</button>
@@ -2183,7 +2190,8 @@ async function runReport() {
     S.exportData = { name: stmtFileName(r), title: t('stmtTitle') + ' — ' + (r.customer || {}).name, rows: r.lines,
       cols: [{ k: 'date', l: t('f_date') }, { k: 'voucher', l: t('f_voucher') }, { k: 'type', l: t('f_type') }, { k: 'description', l: t('f_description') },
         { k: 'payMethod', l: t('f_payMethod'), x: x => x.payMethod ? t(x.payMethod) : '' }, { k: 'dueDate', l: t('f_dueDate') },
-        { k: 'debit', l: t('debit') + ' ' + cc, num: true }, { k: 'credit', l: t('credit') + ' ' + cc, num: true }, { k: 'balance', l: t('balance') + ' ' + cc, num: true }] };
+        { k: 'debit', l: t('debit') + ' ' + cc, num: true }, { k: 'credit', l: t('credit') + ' ' + cc, num: true },
+        { k: 'advance', l: t('advanceShort') + ' ' + cc, num: true }, { k: 'balance', l: t('balance') + ' ' + cc, num: true }] };
     out().innerHTML = missingNotice(r) + `<div class="paper"><div class="doc" dir="${document.documentElement.dir}">${statementDoc(r)}</div></div>`;
     return;
   }
@@ -2764,14 +2772,16 @@ function statementDoc(r) {
   const c = r.customer || {}, cc = r.currency, st = r.settings || docSettings();
   S.lastSettings = st;
   const m = v => money(v) + ' ' + cc;
-  const lineDesc = l => [l.description, l.payMethod ? methodName(l.payMethod) + (l.chequeNo ? ' #' + l.chequeNo : '') + (l.payRef ? ' ' + l.payRef : '') : ''].filter(Boolean).join(' — ');
+  const lineDesc = l => [l.description, l.payMethod ? methodName(l.payMethod) + (l.chequeNo ? ' #' + l.chequeNo : '') + (l.payRef ? ' ' + l.payRef : '') : '',
+    l.advance ? t('stmtAdvPart', { a: money(l.advance) }) : ''].filter(Boolean).join(' — ');
+  const adv = r.advances || [];
   const overdue = ['b1', 'b2', 'b3', 'b4'].reduce((s, k) => s + (r.aging[k] || 0), 0);
   return companyHeader(t('stmtTitle'), [[t('stmtDate'), today()], [t('period'), (r.from || t('fromStart')) + ' → ' + r.to], [t('f_currency'), cc]]) +
     `<table class="dkv"><tr><td class="k">${t('f_name')}</td><td><b>${esc(c.name)}</b></td><td class="k">${t('f_account')}</td><td>${esc(c.account)}</td></tr>
       <tr><td class="k">${t('f_address')}</td><td>${esc([c.address, c.city, c.country].filter(Boolean).join('، '))}</td><td class="k">${t('f_phone')}</td><td>${esc(c.phone)}</td></tr>
       <tr><td class="k">${t('f_email')}</td><td>${esc(c.email)}</td><td class="k">${t('f_termsDays')}</td><td>${esc(c.termsDays)}</td></tr></table>` +
     summaryBoxes([[t('opening'), m(r.opening)], [t('totalDebit'), m(r.periodDebit)], [t('totalCredit'), m(r.periodCredit)],
-      [t('amountDue'), m(r.closing)], [t('overdueAmt'), m(overdue)]], 3) +
+      [t('amountDue'), m(r.closing)], [t('overdueAmt'), m(overdue)]].concat(adv.length ? [[t('advLeft'), m(r.advanceLeft)]] : []), 3) +
     `<h2>${t('statement')}</h2><table class="grid"><thead><tr><th>${t('f_date')}</th><th>${t('f_voucher')}</th><th>${t('f_type')}</th><th>${t('f_description')}</th>
       <th>${t('f_dueDate')}</th><th class="n">${t('debit')}</th><th class="n">${t('credit')}</th><th class="n">${t('balance')}</th></tr></thead>
       <tbody><tr class="sub"><td colspan="7">${t('opening')}</td><td class="n">${money(r.opening)}</td></tr>
@@ -2783,6 +2793,12 @@ function statementDoc(r) {
       <tbody>${r.openInvoices.map(i => `<tr><td>${esc(i.voucher)}</td><td>${esc(i.date)}</td><td>${esc(i.dueDate)}</td><td>${esc(i.deliveryDate || '')}</td><td class="n">${money(i.amount)}</td>
         <td class="n">${money(i.paid)}</td><td class="n">${money(i.remaining)}</td><td class="n">${i.days || ''}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="6">${t('all')}</td><td class="n">${money(r.openAmount)}</td><td></td></tr></tfoot></table>` : '') +
+    (adv.length ? `<h2>${t('advTitle')}</h2><table class="grid"><thead><tr><th>${t('f_date')}</th><th>${t('receiptNo')}</th><th>${t('f_description')}</th>
+      <th class="n">${t('advReceipt')}</th><th class="n">${t('advancePay')}</th><th class="n">${t('advUsed')}</th><th class="n">${t('advLeftCol')}</th></tr></thead>
+      <tbody>${adv.map(a => `<tr><td>${esc(a.date)}</td><td>${esc(a.voucher)}</td><td>${esc([a.description, a.payMethod ? methodName(a.payMethod) : ''].filter(Boolean).join(' — '))}</td>
+        <td class="n">${money(a.receipt)}</td><td class="n">${money(a.amount)}</td><td class="n">${a.used ? money(a.used) : ''}</td><td class="n">${a.left ? money(a.left) : ''}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="4">${t('all')}</td><td class="n">${money(r.advanceTotal)}</td><td class="n">${money(r.advanceTotal - r.advanceLeft)}</td><td class="n">${money(r.advanceLeft)}</td></tr></tfoot></table>
+      <p class="muted" style="font-size:11px">${t('advNote')}</p>` : '') +
     (st.BankDetails ? `<div class="note"><b>${t('BankDetails')}</b>\n${esc(st.BankDetails)}</div>` : '') +
     (st.StatementNote ? `<div class="note">${esc(st.StatementNote)}</div>` : '');
 }
@@ -3028,6 +3044,7 @@ function stmtMessage(r) {
     lines.push('', t('msgOpen'));
     r.openInvoices.slice(0, 12).forEach(i => lines.push('• ' + i.voucher + ' — ' + i.date + ' — ' + money(i.remaining) + (i.days ? ' (' + i.days + ' ' + t('day') + ')' : '')));
   }
+  if (r.advanceLeft > 0.005) lines.push('', t('msgAdvance', { a: money(r.advanceLeft) + ' ' + cc }));
   if (st.BankDetails) lines.push('', t('BankDetails') + ':', st.BankDetails);
   lines.push('', t('msgThanks'), st.CompanyName || '');
   return lines.join('\n');
@@ -3359,6 +3376,13 @@ const ACT = {
     if (!ids.length) { toast(t('selectRows'), 'error'); return; }
     const n = await call('postTransactions', ids, false, S.view);
     toast(t('postedN', { n })); loadList(S.view);
+  },
+  async openSheet() { // admin only (checked again on the server); the window opens at once so pop-up blockers allow it
+    const w = S.sheetUrl ? null : window.open('', '_blank');
+    try {
+      const url = S.sheetUrl = S.sheetUrl || await call('getSpreadsheetUrl');
+      if (w) w.location.href = url; else window.open(url, '_blank', 'noopener');
+    } catch (e) { if (w) w.close(); }
   },
   unpostSelected: () => bulkSelected('unpost'),
   deleteSelected: () => bulkSelected('delete'),

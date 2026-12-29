@@ -102,7 +102,7 @@ const PAGE_ACTIONS = {
 const ENTITY_PAGE = { Customers: 'customers', Transactions: 'transactions', CustomerGroups: 'groups', FollowUps: 'followup', Users: 'users', Currencies: 'currencies', Adjustments: 'adjustments' };
 
 /** Must match CLIENT_VERSION in Script.html — a mismatch means Code.gs was not updated/deployed. */
-const APP_VERSION = '27';
+const APP_VERSION = '28';
 function getVersion() { return APP_VERSION; }
 /** Public branding for the sign-in screen (no login needed, nothing sensitive). */
 function getBranding() {
@@ -1796,6 +1796,13 @@ function withReceiptGroups_(ids) {
   return Object.keys(set);
 }
 
+/** Link to the Google Sheet behind the app (admin only). Opening it still needs the sheet's own Google sharing access. */
+function getSpreadsheetUrl(token) {
+  const user = auth_(token);
+  if (!user.isAdmin) throw new Error('NO_PERMISSION');
+  return SpreadsheetApp.getActive().getUrl();
+}
+
 function publicSettings_() {
   const s = getSettings_();
   const out = {};
@@ -2190,7 +2197,7 @@ function ledger_(user, asOf, display) {
   const links = allocationsByPayment_();
   const st = getSettings_();
   const lateRule = { terms: true, fallback: st.LateFallback === 'none' ? 'none' : 'due' };
-  const invoices = [];
+  const invoices = [], unapplied = {};
   Object.keys(byCust).forEach(function (acc) {
     const list = byCust[acc].sort(function (a, b) {
       return a.date < b.date ? -1 : a.date > b.date ? 1 : (b.dr - a.dr);
@@ -2260,10 +2267,11 @@ function ledger_(user, asOf, display) {
       });
     });
     Array.prototype.push.apply(invoices, invs);
+    credits.forEach(function (c) { if (c.t.rowId) unapplied[c.t.rowId] = c.left; }); // credit not used by any invoice yet
   });
   const balance = {};
   tx.forEach(function (t) { balance[t.account] = (balance[t.account] || 0) + t.dr - t.cr; });
-  return { customers: custs, cmap: cmap, tx: tx, invoices: invoices, balance: balance, fx: fx };
+  return { customers: custs, cmap: cmap, tx: tx, invoices: invoices, balance: balance, fx: fx, unapplied: unapplied };
 }
 
 /**
@@ -2372,6 +2380,23 @@ function customerStatement(token, account, dateFrom, dateTo, currency) {
     });
   let run = opening;
   lines.forEach(function (l) { run = round2_(run + l.debit - l.credit); l.balance = run; });
+  // Advance payments: the part of each receipt above the invoices it pays (receipts entered in the app),
+  // plus any credit still unused by invoices — how much of it was used and what is left.
+  const alloc = allocationsByPayment_(), advances = [];
+  L.tx.filter(function (t) { return t.account === account && t.cr > t.dr; }).forEach(function (t) {
+    const crLocal = (+t.creditMST || 0) - (+t.debitMST || 0), ratio = crLocal > 0 ? (t.cr - t.dr) / crLocal : 1;
+    const linked = (alloc[t.rowId] || []).reduce(function (n, a) { return n + (+a.amount || 0); }, 0);
+    const adv = t.payMethod ? round2_(Math.max(0, crLocal - linked) * ratio) : 0;
+    const left = round2_(L.unapplied[t.rowId] || 0);
+    if (adv < 0.005 && left < 0.005) return;
+    const amount = adv > 0.005 ? adv : left;
+    advances.push({ date: t.date, voucher: t.voucher, type: t.type, description: t.description, payMethod: t.payMethod || '',
+      receipt: round2_(t.cr - t.dr), amount: amount, used: round2_(Math.max(0, amount - left)), left: Math.min(left, amount) });
+  });
+  advances.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  const advMap = {};
+  advances.forEach(function (a) { advMap[a.voucher + '|' + a.date] = a.amount; });
+  lines.forEach(function (l) { const v = advMap[l.voucher + '|' + l.date]; if (v && l.credit > 0) l.advance = v; });
   const today = to < today_() ? to : today_();
   const open = L.invoices.filter(function (i) { return i.account === account && i.remaining > 0; });
   const overdue = open.filter(function (i) { return i.expDate < today; });
@@ -2387,7 +2412,8 @@ function customerStatement(token, account, dateFrom, dateTo, currency) {
   return Object.assign(fxInfo_(L.fx), {
     customer: cust, from: dateFrom || '', to: to, opening: round2_(opening), closing: round2_(run), lines: lines,
     periodDebit: sum_(lines, 'debit'), periodCredit: sum_(lines, 'credit'),
-    aging: aging, openInvoices: openInvoices, settings: publicSettings_(),
+    aging: aging, openInvoices: openInvoices, settings: publicSettings_(), advances: advances,
+    advanceTotal: round2_(sum_(advances, 'amount')), advanceLeft: round2_(sum_(advances, 'left')),
     openAmount: sum_(open, 'remaining'), overdueAmount: sum_(overdue, 'remaining'),
     maxDays: overdue.reduce(function (m, i) { return Math.max(m, daysBetween_(i.expDate, today)); }, 0),
     followUps: readTable('FollowUps').filter(function (x) { return x.account === account; })

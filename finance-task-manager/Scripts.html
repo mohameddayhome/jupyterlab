@@ -5,7 +5,7 @@ const $$ = s => Array.from(document.querySelectorAll(s));
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const ROLE_LABEL = { admin: 'مدير النظام', editor: 'محرر', viewer: 'مشاهد' };
-const MODULE_LABEL = { home: 'الرئيسية', tasks: 'المهام', projects: 'المشروعات', report: 'تقرير الإنجاز', compare: 'تقرير المقدر والفعلي', employees: 'الموظفون', users: 'المستخدمون' };
+const MODULE_LABEL = { home: 'الرئيسية', tasks: 'المهام', projects: 'المشروعات', report: 'تقرير الإنجاز', compare: 'تقرير المقدر والفعلي', empReport: 'المهام الفرعية حسب الموظف', employees: 'الموظفون', users: 'المستخدمون' };
 
 const ICONS = {
   add:'M12 5v14M5 12h14', edit:'M4 20h4L19 9l-4-4L4 16v4z', del:'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
@@ -20,6 +20,7 @@ const ICONS = {
   saveclose:'M5 3h11l3 3v15H5zM8 3v5h7V3M9 15l2 2 4-4',
   copy:'M8 8h12v12H8zM4 16V4h12', compare:'M4 6h10M4 12h16M4 18h7M18 15l3 3-3 3',
   badge:'M4 5h16v14H4zM9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 16a3.5 3.5 0 0 1 6 0M14 10h4M14 14h3',
+  person:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21a7 7 0 0 1 14 0M17 14l2 2 3-3',
   waffle:'M4 4h3v3H4zM10.5 4h3v3h-3zM17 4h3v3h-3zM4 10.5h3v3H4zM10.5 10.5h3v3h-3zM17 10.5h3v3h-3zM4 17h3v3H4zM10.5 17h3v3h-3zM17 17h3v3h-3z'
 };
 const icon = n => `<svg class="ic ${n === 'waffle' ? 'fill' : ''}" viewBox="0 0 24 24"><path d="${ICONS[n]}"/></svg>`;
@@ -40,6 +41,7 @@ const S = {
   user: null, d: null, view: 'home',
   filter: { tasks: 'all', projects: 'all' }, q: '', sort: { key: null, dir: 1 }, sel: null,
   users: [], rec: null, homeOpen: {},
+  empRep: { scope: 'subtasks', who: '', state: 'all', calc: 'avg', q: '' },
   cmp: { scope: 'tasks', state: 'all', who: '', from: '', to: '', subs: false },
   rpt: { scope: 'projects', mode: 'month', from: '', to: '', cat: '', subs: true }
 };
@@ -137,7 +139,7 @@ async function navigate(view) {
 }
 
 function render() {
-  ({ home: renderHome, tasks: () => renderGrid('tasks'), projects: () => renderGrid('projects'), report: renderReport, compare: renderCompare, employees: renderEmployees, users: renderUsers, record: renderRecord })[S.view]();
+  ({ home: renderHome, tasks: () => renderGrid('tasks'), projects: () => renderGrid('projects'), report: renderReport, compare: renderCompare, empReport: renderEmpReport, employees: renderEmployees, users: renderUsers, record: renderRecord })[S.view]();
 }
 
 /* ===================== شريط الأوامر ===================== */
@@ -1235,6 +1237,155 @@ function openEmpForm(e) {
     S.d = await api('saveEmployee', S.token, obj);
     closePanel(); renderEmployees(); toast('تم حفظ بيانات الموظف', 'ok');
   }, !canEdit());
+}
+
+/* ===================== تقرير المهام الفرعية حسب الموظف ===================== */
+function empRepItems() {
+  const E = S.empRep, today = today0(), out = [];
+  const add = (k, parent, group, type) => {
+    const owner = String(k.owner || '').trim() || 'غير محدد';
+    const it = Object.assign({}, k, { owner, parentName: parent.name, parentId: parent.id, group, type });
+    it.planned = k.start && k.end ? dayDiff(pd(k.start), pd(k.end)) + 1 : '';
+    it.remDays = Number(k.progress) >= 100 || !k.end ? null : dayDiff(today, pd(k.end));
+    it.state = Number(k.progress) >= 100 ? 'done' : it.remDays != null && it.remDays < 0 ? 'late' : 'open';
+    out.push(it);
+  };
+  if (E.scope !== 'phases') S.d.tasks.forEach(t => kids('tasks', t.id).forEach(k => add(k, t, 'tasks', 'مهمة فرعية')));
+  if (E.scope !== 'subtasks') S.d.projects.forEach(p => kids('projects', p.id).forEach(k => add(k, p, 'projects', 'مرحلة')));
+  const q = E.q.trim().toLowerCase();
+  return out.filter(i => (!E.who || i.owner === E.who) && (E.state === 'all' || i.state === E.state)
+    && (!q || (i.name + ' ' + i.parentName).toLowerCase().includes(q)));
+}
+
+/** نسبة الإنجاز الكلية للموظف: متوسط بسيط، أو موزونة بمدة كل مهمة فرعية */
+function empOverall(items, calc) {
+  if (!items.length) return 0;
+  if (calc === 'weighted') {
+    const w = i => Number(i.planned) || 1;
+    return Math.round(items.reduce((s, i) => s + w(i) * Number(i.progress || 0), 0) / items.reduce((s, i) => s + w(i), 0));
+  }
+  return Math.round(items.reduce((s, i) => s + Number(i.progress || 0), 0) / items.length);
+}
+
+function empGroups() {
+  const by = {};
+  empRepItems().forEach(i => (by[i.owner] = by[i.owner] || []).push(i));
+  const emp = {}; (S.d.employees || []).forEach(e => emp[e.name] = e);
+  return Object.keys(by).map(name => {
+    const items = by[name].sort((a, b) => String(a.end || '9').localeCompare(String(b.end || '9')));
+    const openItems = items.filter(i => i.state !== 'done' && i.remDays != null);
+    return {
+      name, emp: emp[name], items,
+      done: items.filter(i => i.state === 'done').length,
+      late: items.filter(i => i.state === 'late').length,
+      open: items.filter(i => i.state === 'open').length,
+      overall: empOverall(items, S.empRep.calc),
+      next: openItems.length ? openItems.reduce((a, b) => a.remDays < b.remDays ? a : b) : null
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+}
+
+function renderEmpReport() {
+  setCmd([
+    { icon: 'refresh', label: 'تحديث', fn: refreshData },
+    { icon: 'print', label: 'طباعة', fn: () => window.print() },
+    { icon: 'export', label: 'تصدير CSV', fn: exportEmpReportCsv },
+    { icon: 'sheet', label: 'تصدير إلى Google Sheets', fn: exportEmpReportSheet }
+  ]);
+  const E = S.empRep;
+  const opt = (val, cur, txt) => `<option value="${esc(val)}" ${val === cur ? 'selected' : ''}>${esc(txt)}</option>`;
+  const owners = Array.from(new Set((S.d.subtasks || []).concat(S.d.phases || []).map(k => String(k.owner || '').trim() || 'غير محدد'))).sort((a, b) => a.localeCompare(b, 'ar'));
+  $('#content').innerHTML = `
+    <h2 class="page">تقرير المهام الفرعية حسب الموظف</h2>
+    <div class="rpt-bar">
+      <label>النطاق<select id="eScope">${opt('subtasks', E.scope, 'المهام الفرعية')}${opt('phases', E.scope, 'مراحل المشروعات')}${opt('all', E.scope, 'الكل')}</select></label>
+      <label>الموظف<select id="eWho"><option value="">كل الموظفين</option>${owners.map(o => opt(o, E.who, o)).join('')}</select></label>
+      <label>الحالة<select id="eState">${opt('all', E.state, 'الكل')}${opt('open', E.state, 'جارية ضمن الموعد')}${opt('late', E.state, 'متأخرة')}${opt('done', E.state, 'مكتملة')}</select></label>
+      <label>حساب النسبة الكلية<select id="eCalc">${opt('avg', E.calc, 'متوسط بسيط')}${opt('weighted', E.calc, 'موزونة بمدة المهمة')}</select></label>
+      <label>بحث<input id="eQ" placeholder="اسم المهمة الفرعية أو الرئيسية" value="${esc(E.q)}"></label>
+    </div>
+    <div id="empSummary"></div>
+    <div id="empBlocks"></div>`;
+  [['eScope', 'scope'], ['eWho', 'who'], ['eState', 'state'], ['eCalc', 'calc']].forEach(([id, k]) =>
+    $('#' + id).onchange = () => { E[k] = $('#' + id).value; drawEmpReport(); });
+  $('#eQ').oninput = () => { E.q = $('#eQ').value; drawEmpReport(); };
+  drawEmpReport();
+}
+
+function drawEmpReport() {
+  const groups = empGroups(), all = groups.reduce((a, g) => a.concat(g.items), []);
+  const remTxt = i => i.state === 'done' ? timingChip(i) : i.remDays == null ? '<span class="muted">—</span>' : timingChip(i);
+  $('#empSummary').innerHTML = !groups.length ? '' : `
+    <div class="tiles">
+      <div class="tile"><div class="k">عدد الموظفين</div><div class="v">${groups.length}</div></div>
+      <div class="tile"><div class="k">إجمالي المهام الفرعية</div><div class="v">${all.length}</div></div>
+      <div class="tile t-ok"><div class="k">المكتملة</div><div class="v">${all.filter(i => i.state === 'done').length}</div></div>
+      <div class="tile t-err"><div class="k">المتأخرة</div><div class="v">${all.filter(i => i.state === 'late').length}</div></div>
+      <div class="tile t-warn"><div class="k">نسبة الإنجاز الكلية</div><div class="v">${empOverall(all, S.empRep.calc)}%</div></div>
+    </div>
+    <section class="card hsec">
+      <h3>ملخص الموظفين</h3>
+      <div class="sub-wrap"><table class="grid"><thead><tr><th>#</th><th>الموظف</th><th class="num">المهام الفرعية</th><th class="num">مكتملة</th>
+        <th class="num">جارية</th><th class="num">متأخرة</th><th class="num">أقرب موعد</th><th>نسبة الإنجاز الكلية</th></tr></thead>
+      <tbody>${groups.map((g, n) => `<tr>
+        <td class="num muted">${n + 1}</td><td><a class="lnk" href="#emp-${n}" data-jump="${n}">${esc(g.name)}</a>${g.emp ? ` <span class="muted">· ${esc(g.emp.code)}</span>` : ''}</td>
+        <td class="num">${g.items.length}</td><td class="num"><span class="tchip t-ok">${g.done}</span></td>
+        <td class="num"><span class="tchip t-run">${g.open}</span></td><td class="num"><span class="tchip ${g.late ? 't-late' : 't-none'}">${g.late}</span></td>
+        <td class="num">${g.next ? `${esc(g.next.name)} · ${timingChip(g.next)}` : '<span class="muted">—</span>'}</td>
+        <td>${progCell(g.overall)}</td></tr>`).join('')}</tbody></table></div>
+    </section>`;
+
+  $('#empBlocks').innerHTML = !groups.length ? '<div class="empty">لا توجد مهام فرعية مطابقة. تأكد من إسناد المهام الفرعية إلى موظفين.</div>'
+    : groups.map((g, n) => `
+    <section class="card emp-block" id="emp-${n}">
+      <div class="emp-head">
+        <div class="avatar big">${esc(g.name.split(' ').slice(0, 2).map(w => w[0]).join(''))}</div>
+        <div class="emp-id">
+          <div class="emp-name">${esc(g.name)}</div>
+          <div class="muted small">${g.emp ? `${esc(g.emp.code)}${g.emp.title ? ' · ' + esc(g.emp.title) : ''}${g.emp.dept ? ' · ' + esc(g.emp.dept) : ''}` : 'غير مسجل في سجل الموظفين'}</div>
+        </div>
+        <div class="emp-stats">
+          <span>المهام: <b>${g.items.length}</b></span>
+          <span class="tchip t-ok">مكتملة ${g.done}</span>
+          <span class="tchip t-run">جارية ${g.open}</span>
+          <span class="tchip ${g.late ? 't-late' : 't-none'}">متأخرة ${g.late}</span>
+        </div>
+        <div class="emp-overall"><div class="k">نسبة الإنجاز الكلية</div>
+          <div class="ring ${rating(g.overall).c}" style="--v:${g.overall}"><span>${g.overall}%</span></div></div>
+      </div>
+      <div class="sub-wrap"><table class="grid"><thead><tr>
+        <th>#</th><th>المهمة الفرعية</th><th>${S.empRep.scope === 'phases' ? 'المشروع' : S.empRep.scope === 'all' ? 'المهمة / المشروع' : 'المهمة الرئيسية'}</th>
+        <th class="num">الوزن</th><th class="num">البداية</th><th class="num">النهاية</th><th class="num">المدة</th>
+        <th class="num">المتبقي (يوم)</th><th class="num">المتبقي / التأخير</th><th>نسبة الإنجاز</th><th class="num">تاريخ الإنجاز</th></tr></thead>
+      <tbody>${g.items.map((i, m) => `<tr class="er-${i.state}">
+        <td class="num muted">${m + 1}</td>
+        <td class="nmtd"><b>${esc(i.name)}</b>${S.empRep.scope === 'all' ? ` <span class="muted small">· ${i.type}</span>` : ''}</td>
+        <td><span class="lnk" data-open="${i.group}" data-id="${esc(i.parentId)}">${esc(i.parentName)}</span></td>
+        <td class="num">${i.weight}%</td><td class="num">${fd(i.start) || '—'}</td><td class="num">${fd(i.end) || '—'}</td>
+        <td class="num">${i.planned || '—'}</td>
+        <td class="num"><b class="${i.remDays != null && i.remDays < 0 ? 'd-late' : ''}">${i.state === 'done' ? 0 : i.remDays == null ? '—' : i.remDays}</b></td>
+        <td class="num">${remTxt(i)}</td><td>${progCell(Number(i.progress) || 0)}</td>
+        <td class="num">${fd(i.actualEnd) || '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td></td><td colspan="8">الإجمالي (${g.items.length} مهمة فرعية)</td><td>${progCell(g.overall)}</td><td></td></tr></tfoot>
+      </table></div>
+    </section>`).join('') + `<div class="hint">المتبقي بالسالب يعني عدد أيام التأخير. النسبة الكلية ${S.empRep.calc === 'weighted' ? 'موزونة بمدة كل مهمة فرعية (المهمة الأطول تؤثر أكثر)' : 'متوسط بسيط لنسب إنجاز المهام الفرعية'}.</div>`;
+  $$('[data-jump]').forEach(a => a.onclick = e => { e.preventDefault(); $('#emp-' + a.dataset.jump).scrollIntoView({ behavior: 'smooth' }); });
+}
+
+function exportEmpReportCsv() {
+  const rows = [['الموظف', 'المهمة الفرعية', 'المهمة / المشروع', 'الوزن %', 'البداية', 'النهاية', 'المدة', 'المتبقي (يوم)', 'المتبقي / التأخير', 'نسبة الإنجاز %', 'تاريخ الإنجاز', 'نسبة الإنجاز الكلية للموظف %']];
+  empGroups().forEach(g => g.items.forEach(i => rows.push([g.name, i.name, i.parentName, i.weight, i.start, i.end, i.planned,
+    i.state === 'done' ? 0 : i.remDays == null ? '' : i.remDays, timing(i).t, i.progress, i.actualEnd || '', g.overall])));
+  downloadCsv('المهام الفرعية حسب الموظف.csv', rows);
+}
+
+async function exportEmpReportSheet() {
+  const E = S.empRep;
+  try {
+    const url = await api('exportEmpReport', S.token, { scope: E.scope, who: E.who, state: E.state, calc: E.calc });
+    toast('تم إنشاء التقرير في شيت "تقرير_الموظفين"', 'ok');
+    window.open(url, '_blank');
+  } catch (err) { toast(err.message, 'error'); }
 }
 
 /* ===================== المستخدمون (مدير النظام) ===================== */

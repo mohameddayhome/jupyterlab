@@ -339,6 +339,21 @@ td.nmtd{white-space:normal;min-width:240px}
 .grid.cmp .bars{width:120px}
 @media (max-width:900px){.perf-m{grid-template-columns:repeat(2,1fr)}.perf-row{grid-template-columns:1fr}}
 
+/* ===== المرحلة الرابعة: تقرير الموظفين ===== */
+.emp-block{margin-bottom:14px;border-top:3px solid var(--blue);break-inside:avoid}
+.emp-head{display:flex;align-items:center;gap:16px;padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.avatar.big{width:46px;height:46px;font-size:16px;color:#fff;flex:none}
+.emp-name{font-size:18px;font-weight:700}
+.emp-stats{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-right:auto;font-size:13px}
+.emp-overall{display:flex;align-items:center;gap:10px}
+.emp-overall .k{font-size:12px;color:var(--sub);max-width:70px;text-align:center}
+.emp-overall .ring{width:66px;height:66px}
+.emp-overall .ring span{width:52px;height:52px;font-size:15px}
+.emp-block tfoot td{background:var(--hover);font-weight:700;height:40px;padding:0 10px}
+tr.er-late td{background:#FDF3F4}
+tr.er-done td{background:#F4FAF4}
+@media print{.emp-block{page-break-inside:avoid}}
+
 @media (max-width:760px){
   .sitemap{position:absolute;top:48px;bottom:0;right:0;z-index:30;box-shadow:var(--shadow)}
   .sitemap.collapsed{width:0;padding:0;overflow:hidden}

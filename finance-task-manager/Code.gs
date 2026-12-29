@@ -21,7 +21,8 @@ const SH = {
   REPORT: 'تقرير_الإنجاز',
   SUBTASKS: 'المهام_الفرعية',
   PHASES: 'مراحل_المشروعات',
-  EMPLOYEES: 'الموظفون'
+  EMPLOYEES: 'الموظفون',
+  EMP_REPORT: 'تقرير_الموظفين'
 };
 
 const SCHEMA = {
@@ -70,6 +71,7 @@ function onOpen() {
     .addItem('تقرير الإنجاز - أسبوعي', 'buildGanttWeekly')
     .addItem('تقرير الإنجاز - شهري', 'buildGanttMonthly')
     .addItem('تقرير الإنجاز - ربع سنوي', 'buildGanttQuarterly')
+    .addItem('تقرير المهام الفرعية حسب الموظف', 'buildEmpReportMenu')
     .addSeparator()
     .addItem('رابط التطبيق', 'showAppUrl')
     .addItem('إعادة تعيين حساب admin', 'resetAdmin')
@@ -963,6 +965,108 @@ function cellState_(it, p, today) {
   if (it.e < today) return 'late';
   const ov = p.start > it.s ? p.start : it.s;
   return ov < today ? 'behind' : 'plan';
+}
+
+/* ===================== تقرير المهام الفرعية حسب الموظف ===================== */
+function buildEmpReportMenu() { buildEmpReport_({}); uiAlert_('تم تحديث تقرير المهام الفرعية حسب الموظف ✅'); }
+
+function exportEmpReport(token, opts) {
+  const u = session_(token);
+  const sh = buildEmpReport_(opts || {});
+  log_(u.username, 'تصدير تقرير الموظفين', JSON.stringify(opts || {}));
+  return getSS_().getUrl() + '#gid=' + sh.getSheetId();
+}
+
+function buildEmpReport_(o) {
+  const scope = o.scope || 'subtasks', calc = o.calc || 'avg', today = today_();
+  const items = [];
+  const add = (type, parents, label) => {
+    const byId = {}; parents.forEach(p => byId[p.id] = p);
+    readChildren_(type).forEach(k => {
+      const parent = byId[k.parentId];
+      if (!parent) return;
+      const owner = String(k.owner || '').trim() || 'غير محدد';
+      const e = k.end ? parseDate_(k.end) : null;
+      const done = k.progress >= 100;
+      const rem = done ? 0 : e ? Math.round((e - today) / 864e5) : '';
+      const planned = k.start && k.end ? Math.round((e - parseDate_(k.start)) / 864e5) + 1 : '';
+      const state = done ? 'done' : rem !== '' && rem < 0 ? 'late' : 'open';
+      items.push({ owner, label, name: k.name, parent: parent.name, weight: k.weight / 100, start: k.start ? parseDate_(k.start) : '',
+        end: e || '', planned, rem, state, progress: k.progress, actual: k.actualEnd ? parseDate_(k.actualEnd) : '' });
+    });
+  };
+  if (scope !== 'phases') add('tasks', readTasks_(), 'مهمة فرعية');
+  if (scope !== 'subtasks') add('projects', readProjects_(), 'مرحلة');
+  const list = items.filter(i => (!o.who || i.owner === o.who) && (!o.state || o.state === 'all' || i.state === o.state));
+  if (!list.length) throw new Error('لا توجد مهام فرعية مطابقة لإنشاء التقرير');
+
+  const groups = {};
+  list.forEach(i => (groups[i.owner] = groups[i.owner] || []).push(i));
+  const overall = arr => {
+    if (calc === 'weighted') {
+      const w = i => Number(i.planned) || 1;
+      return arr.reduce((s, i) => s + w(i) * i.progress, 0) / arr.reduce((s, i) => s + w(i), 0) / 100;
+    }
+    return arr.reduce((s, i) => s + i.progress, 0) / arr.length / 100;
+  };
+  const stateTxt = i => i.state === 'done' ? 'مكتملة' : i.state === 'late' ? 'متأخرة ' + (-i.rem) + ' يوم' : i.rem === '' ? '—' : 'متبقي ' + i.rem + ' يوم';
+
+  const ss = getSS_();
+  const sh = ss.getSheetByName(SH.EMP_REPORT) || ss.insertSheet(SH.EMP_REPORT);
+  sh.clear(); sh.setConditionalFormatRules([]); sh.getBandings().forEach(b => b.remove());
+  sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).breakApart();
+  sh.setRightToLeft(true);
+  const W = 11;
+  cols_(sh, W);
+  const heads = ['#', 'المهمة الفرعية', 'المهمة / المشروع', 'الوزن', 'البداية', 'النهاية', 'المدة (يوم)', 'المتبقي (يوم)', 'المتبقي / التأخير', 'نسبة الإنجاز', 'تاريخ الإنجاز'];
+  const names = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'ar'));
+  const need = 4 + names.length * 4 + list.length + names.length + 5;
+  if (sh.getMaxRows() < need) sh.insertRowsAfter(sh.getMaxRows(), need - sh.getMaxRows());
+
+  sh.getRange(1, 1, 1, W).merge().setValue('تقرير المهام الفرعية حسب الموظف — بتاريخ ' + fmtDate_(today) +
+    ' — النسبة الكلية: ' + (calc === 'weighted' ? 'موزونة بالمدة' : 'متوسط بسيط'))
+    .setBackground(C.header).setFontColor('#FFFFFF').setFontSize(14).setFontWeight('bold').setHorizontalAlignment('right');
+  sh.setRowHeight(1, 40);
+
+  // ملخص الموظفين
+  let r = 3;
+  sh.getRange(r, 1, 1, 6).setValues([['الموظف', 'المهام الفرعية', 'مكتملة', 'جارية', 'متأخرة', 'نسبة الإنجاز الكلية']])
+    .setBackground('#DEECF9').setFontWeight('bold').setHorizontalAlignment('center');
+  r++;
+  const sum = names.map(n => { const g = groups[n]; return [n, g.length, g.filter(i => i.state === 'done').length, g.filter(i => i.state === 'open').length, g.filter(i => i.state === 'late').length, overall(g)]; });
+  sh.getRange(r, 1, sum.length, 6).setValues(sum).setHorizontalAlignment('center')
+    .setBorder(true, true, true, true, true, true, C.line, SpreadsheetApp.BorderStyle.SOLID);
+  sh.getRange(r, 6, sum.length, 1).setNumberFormat('0%').setFontWeight('bold');
+  r += sum.length + 2;
+
+  // تفاصيل كل موظف
+  names.forEach(n => {
+    const g = groups[n].sort((a, b) => (a.end || 9e15) - (b.end || 9e15));
+    sh.getRange(r, 1, 1, W).merge().setValue('👤 ' + n + '   —   المهام: ' + g.length + '   |   نسبة الإنجاز الكلية: ' + Math.round(overall(g) * 100) + '%')
+      .setBackground(C.header).setFontColor('#FFFFFF').setFontWeight('bold').setHorizontalAlignment('right');
+    r++;
+    sh.getRange(r, 1, 1, W).setValues([heads]).setBackground('#F3F2F1').setFontWeight('bold').setHorizontalAlignment('center');
+    r++;
+    const rows = g.map((i, m) => [m + 1, i.name + (scope === 'all' ? ' (' + i.label + ')' : ''), i.parent, i.weight, i.start, i.end, i.planned, i.rem, stateTxt(i), i.progress / 100, i.actual]);
+    const bg = g.map(i => Array(W).fill(i.state === 'done' ? '#F1FAF1' : i.state === 'late' ? '#FDE7E9' : '#FFFFFF'));
+    sh.getRange(r, 1, rows.length, W).setValues(rows).setBackgrounds(bg)
+      .setBorder(true, true, true, true, true, true, C.line, SpreadsheetApp.BorderStyle.SOLID);
+    sh.getRange(r, 4, rows.length, 1).setNumberFormat('0%');
+    sh.getRange(r, 5, rows.length, 2).setNumberFormat('yyyy-mm-dd');
+    sh.getRange(r, 10, rows.length, 1).setNumberFormat('0%');
+    sh.getRange(r, 11, rows.length, 1).setNumberFormat('yyyy-mm-dd');
+    sh.getRange(r, 4, rows.length, 8).setHorizontalAlignment('center');
+    sh.getRange(r, 9, rows.length, 1).setFontColors(g.map(i => [i.state === 'late' ? '#A4262C' : i.state === 'done' ? '#107C10' : '#005A9E'])).setFontWeight('bold');
+    r += rows.length;
+    sh.getRange(r, 1, 1, W).setValues([['', 'الإجمالي', '', '', '', '', '', '', '', overall(g), '']]).setBackground('#EDEBE9').setFontWeight('bold');
+    sh.getRange(r, 10).setNumberFormat('0%').setHorizontalAlignment('center');
+    r += 2;
+  });
+
+  [40, 280, 240, 70, 100, 100, 80, 90, 150, 95, 100].forEach((w, i) => sh.setColumnWidth(i + 1, w));
+  sh.setFrozenRows(1);
+  ss.setActiveSheet(sh);
+  return sh;
 }
 
 /* ===================== أدوات مساعدة ===================== */

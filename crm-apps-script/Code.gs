@@ -102,7 +102,7 @@ const PAGE_ACTIONS = {
 const ENTITY_PAGE = { Customers: 'customers', Transactions: 'transactions', CustomerGroups: 'groups', FollowUps: 'followup', Users: 'users', Currencies: 'currencies', Adjustments: 'adjustments' };
 
 /** Must match CLIENT_VERSION in Script.html — a mismatch means Code.gs was not updated/deployed. */
-const APP_VERSION = '29';
+const APP_VERSION = '30';
 function getVersion() { return APP_VERSION; }
 /** Public branding for the sign-in screen (no login needed, nothing sensitive). */
 function getBranding() {
@@ -1544,7 +1544,15 @@ function dateHints_() {
     readTable('Allocations').forEach(function (a) { if (a.date && (!alloc[a.paymentRowId] || a.date < alloc[a.paymentRowId])) alloc[a.paymentRowId] = a.date; });
     readTable('Adjustments').forEach(function (h) { if (h.date) adj[h.id] = h.date; });
   }
-  return (MEMO.dateHints = { byVoucher: byVoucher, alloc: alloc, adj: adj, first: first || '1900-01-01', missing: missing });
+  // Voucher numbers run in time order (JBN-038848 → JBN-038944): known dates per prefix for the "nearest number" guess.
+  const seq = {};
+  if (missing) tx.forEach(function (t) {
+    if (t.isDeleted) return;
+    const d = t.date || alloc[t.rowId], m = String(t.voucher).match(/^(.*?)(\d{3,})$/);
+    if (d && m) (seq[m[1]] = seq[m[1]] || []).push([+m[2], d]);
+  });
+  Object.keys(seq).forEach(function (k) { seq[k].sort(function (a, b) { return a[0] - b[0]; }); });
+  return (MEMO.dateHints = { byVoucher: byVoucher, alloc: alloc, adj: adj, seq: seq, first: first || '1900-01-01', missing: missing });
 }
 function suggestDate_(t) {
   const h = dateHints_();
@@ -1560,6 +1568,15 @@ function suggestDate_(t) {
     }
   }
   if (t.createdById && t.createdAt) return { date: String(t.createdAt).slice(0, 10), source: 'created' };
+  const sm = String(t.voucher).match(/^(.*?)(\d{3,})$/), list = sm && h.seq[sm[1]];
+  if (list && list.length) { // between the nearest lower and higher voucher numbers that have a date
+    const n = +sm[2];
+    let lo = null, hi = null;
+    list.forEach(function (x) { if (x[0] <= n) lo = x; if (x[0] >= n && !hi) hi = x; });
+    let d = (lo || hi)[1];
+    if (lo && hi && hi[0] > lo[0] && hi[1] > lo[1]) d = addDays_(lo[1], Math.round(daysBetween_(lo[1], hi[1]) * (n - lo[0]) / (hi[0] - lo[0])));
+    return { date: d, source: 'seq' };
+  }
   return { date: '', source: '' };
 }
 function undatedDate_(t) { return suggestDate_(t).date || dateHints_().first; }

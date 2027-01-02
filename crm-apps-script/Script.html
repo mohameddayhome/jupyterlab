@@ -2,7 +2,7 @@
 /* ═══════════════════════════ CRM Console — client ═══════════════════════════ */
 
 /** Must match APP_VERSION in Code.gs. */
-const CLIENT_VERSION = '29';
+const CLIENT_VERSION = '30';
 
 // ───────── Translations (Arabic default, English toggle) ─────────
 const I18N = {
@@ -208,7 +208,7 @@ const I18N = {
     archiveDeleted: 'أرشفة المحذوف', archiveConfirm: 'نقل الحركات المحذوفة وروابطها إلى شيتات الأرشيف (Archive_...)؟ لن يُحذف شيء نهائياً.',
     archiveDone: 'تمت أرشفة {n} حركة و{a} رابط', dcRows: 'إجمالي الحركات', dcNoDate: 'بدون تاريخ', dcDeleted: 'محذوفة (تُقرأ بلا فائدة)',
     dcOrphan: 'روابط يتيمة', dcUnknown: 'حركات لعملاء غير موجودين', dcSource: 'مصدر التاريخ المقترح',
-    dcSrc_alloc: 'تاريخ ربط السند بالفواتير', dcSrc_adj: 'تاريخ التسوية', dcSrc_voucher: 'سطر آخر بنفس رقم السند', dcSrc_desc: 'تاريخ مكتوب في البيان', dcSrc_created: 'تاريخ الإنشاء',
+    dcSrc_alloc: 'تاريخ ربط السند بالفواتير', dcSrc_adj: 'تاريخ التسوية', dcSrc_voucher: 'سطر آخر بنفس رقم السند', dcSrc_desc: 'تاريخ مكتوب في البيان', dcSrc_created: 'تاريخ الإنشاء', dcSrc_seq: 'أقرب رقم سند قبله وبعده (تقديري)',
     dcHint: 'هذه الحركات فقدت تاريخها في الشيت. التاريخ المقترح مأخوذ من المصدر المذكور؛ راجعه أو عدّله ثم احفظ. الأفضل أولاً: استرجاع عمود التاريخ من سجل الإصدارات (File ← Version history) إن أمكن.',
     dcFill: 'تعبئة المقترح للفارغ', dcSave: 'حفظ التواريخ في الشيت', dcNone: 'لا توجد تواريخ للحفظ', dcFixed: 'تم حفظ التاريخ في {n} حركة', dcAllGood: 'كل الحركات لها تاريخ',
     advanceShort: 'دفعة مقدمة', advTitle: 'الدفعات المقدمة', advReceipt: 'مبلغ السند', advUsed: 'المستخدم منها', advLeftCol: 'المتبقي',
@@ -440,7 +440,7 @@ const I18N = {
     archiveDeleted: 'Archive deleted rows', archiveConfirm: 'Move deleted transactions and their links to the Archive_... sheets? Nothing is lost.',
     archiveDone: '{n} transactions and {a} links archived', dcRows: 'Transactions', dcNoDate: 'Without a date', dcDeleted: 'Deleted (read for nothing)',
     dcOrphan: 'Orphan links', dcUnknown: 'Rows of unknown customers', dcSource: 'Suggested date from',
-    dcSrc_alloc: 'Receipt allocation date', dcSrc_adj: 'Adjustment date', dcSrc_voucher: 'Another line of the same voucher', dcSrc_desc: 'Date written in the description', dcSrc_created: 'Created date',
+    dcSrc_alloc: 'Receipt allocation date', dcSrc_adj: 'Adjustment date', dcSrc_voucher: 'Another line of the same voucher', dcSrc_desc: 'Date written in the description', dcSrc_created: 'Created date', dcSrc_seq: 'Nearest voucher numbers before/after (estimate)',
     dcHint: 'These rows lost their date in the sheet. The suggested date comes from the source shown; check or change it, then save. Best first: restore the Date column from File → Version history if you can.',
     dcFill: 'Fill suggestions', dcSave: 'Save dates to the sheet', dcNone: 'No dates to save', dcFixed: 'Date saved on {n} transactions', dcAllGood: 'Every transaction has a date',
     advanceShort: 'Advance', advTitle: 'Advance payments', advReceipt: 'Receipt amount', advUsed: 'Used', advLeftCol: 'Remaining',

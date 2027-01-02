@@ -40,7 +40,7 @@ const SCHEMA = {
     // Invoice adjustment (v18): the original invoice an increase / decrease belongs to.
     ['refInvoice', 'Original invoice'],
     // Bulk invoice upload (v19): the upload batch the invoice came from.
-    ['uploadId', 'Upload no']
+    ['uploadId', 'Upload no'], ['advance', 'Advance amount']
   ],
   CustomerGroups: [['groupId', 'GroupId'], ['groupName', 'GroupName']],
   Users: [
@@ -85,7 +85,7 @@ const SCHEMA = {
 
 const ID_FIELD = { Customers: 'account', Transactions: 'rowId', CustomerGroups: 'groupId', Users: 'userId', FollowUps: 'id', Currencies: 'code', Allocations: 'id', Messages: 'id', Adjustments: 'id', UploadTemplates: 'id', InvoiceUploads: 'id' };
 const DATE_FIELDS = ['date', 'dueDate', 'createdAt', 'updatedAt', 'postedAt', 'lastLogin', 'actionDate', 'promiseDate', 'chequeDate', 'deliveryDate'];
-const NUMBER_FIELDS = ['amountCur', 'exchange', 'creditMST', 'debitMST', 'creditLimit', 'termsDays', 'promiseAmount', 'rate', 'amount', 'lines', 'debit', 'credit', 'lineNo', 'count', 'total'];
+const NUMBER_FIELDS = ['amountCur', 'exchange', 'creditMST', 'debitMST', 'creditLimit', 'termsDays', 'promiseAmount', 'rate', 'amount', 'lines', 'debit', 'credit', 'lineNo', 'count', 'total', 'advance'];
 const BOOL_FIELDS = ['isDeleted', 'canAdd', 'canEdit', 'canDelete', 'canPost', 'isCollector', 'active'];
 
 const ALL_PAGES = ['dashboard', 'customers', 'transactions', 'invupload', 'receipts', 'adjustments', 'groups', 'statement', 'balances', 'paid',
@@ -102,7 +102,7 @@ const PAGE_ACTIONS = {
 const ENTITY_PAGE = { Customers: 'customers', Transactions: 'transactions', CustomerGroups: 'groups', FollowUps: 'followup', Users: 'users', Currencies: 'currencies', Adjustments: 'adjustments' };
 
 /** Must match CLIENT_VERSION in Script.html — a mismatch means Code.gs was not updated/deployed. */
-const APP_VERSION = '28';
+const APP_VERSION = '29';
 function getVersion() { return APP_VERSION; }
 /** Public branding for the sign-in screen (no login needed, nothing sensitive). */
 function getBranding() {
@@ -112,7 +112,54 @@ function getBranding() {
 
 // Per-execution read cache: every server call re-reads the sheet once at most.
 const MEMO = {};
-function invalidate_() { Object.keys(MEMO).forEach(function (k) { if (k.indexOf('hdr_') !== 0) delete MEMO[k]; }); }
+function invalidate_() { Object.keys(MEMO).forEach(function (k) { if (k.indexOf('hdr_') !== 0) delete MEMO[k]; }); bumpCache_(); }
+
+// ───── Cross-request table cache ─────
+// Sheet reads are the slowest part of every call. Each table is kept (gzipped) in the script cache under a
+// version stamp; any write from the app, or an edit typed in the sheet (onEdit), changes the stamp.
+// Entries expire after 10 minutes anyway, so changes made in other ways (row deletes, other scripts) show up soon.
+const CACHE_TTL = 600, CACHE_PART = 90000;
+function cacheVer_() {
+  if (MEMO.__ver) return MEMO.__ver;
+  const c = CacheService.getScriptCache();
+  let v = c.get('crm_ver');
+  if (!v) { v = String(Date.now()); c.put('crm_ver', v, 21600); }
+  return (MEMO.__ver = v);
+}
+function bumpCache_() {
+  delete MEMO.__ver;
+  try { CacheService.getScriptCache().put('crm_ver', Date.now() + '.' + Math.floor(Math.random() * 1e6), 21600); } catch (e) { /* cache unavailable */ }
+}
+function cacheGet_(name) {
+  try {
+    const c = CacheService.getScriptCache(), k = 'tbl_' + name + '_' + cacheVer_();
+    const n = +c.get(k);
+    if (!n) return null;
+    const keys = [];
+    for (let i = 0; i < n; i++) keys.push(k + '_' + i);
+    const parts = c.getAll(keys);
+    let str = '';
+    for (let i = 0; i < n; i++) { if (parts[keys[i]] == null) return null; str += parts[keys[i]]; }
+    const blob = Utilities.newBlob(Utilities.base64Decode(str), 'application/x-gzip');
+    return JSON.parse(Utilities.ungzip(blob).getDataAsString('UTF-8'));
+  } catch (e) { return null; }
+}
+function cachePut_(name, rows) {
+  try {
+    const json = Utilities.newBlob('').setDataFromString(JSON.stringify(rows), 'UTF-8');
+    const str = Utilities.base64Encode(Utilities.gzip(json).getBytes());
+    const n = Math.ceil(str.length / CACHE_PART) || 1;
+    if (n > 80) return; // very large table: read it from the sheet
+    const k = 'tbl_' + name + '_' + cacheVer_(), o = {};
+    for (let i = 0; i < n; i++) o[k + '_' + i] = str.substr(i * CACHE_PART, CACHE_PART);
+    o[k] = String(n);
+    CacheService.getScriptCache().putAll(o, CACHE_TTL);
+  } catch (e) { /* too big or cache unavailable */ }
+}
+/** Edits typed straight into the sheet make the app read it again. */
+function onEdit() { bumpCache_(); }
+/** The ↻ button: drop the cache so the next reads come from the sheet. */
+function refreshData(token) { auth_(token); bumpCache_(); invalidate_(); return true; }
 
 /** Idle minutes before a session expires (Settings → SessionMinutes, max 360). */
 function sessionSeconds_() {
@@ -157,6 +204,7 @@ function setup() {
     }
     sh.setFrozenRows(1);
     sh.getRange(1, 1, 1, sh.getLastColumn()).setFontWeight('bold').setBackground('#111114').setFontColor('#fafafa');
+    formatSheet_(name, sh);
   });
   // Default admin
   if (!readTable('Users').some(function (u) { return String(u.username).toLowerCase() === 'admin'; })) {
@@ -179,6 +227,27 @@ function setup() {
   const blank = ss.getSheetByName('Sheet1');
   if (blank && blank.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(blank);
   return 'Setup complete';
+}
+
+/**
+ * Column formats (dates as dates, amounts as numbers) so values typed or pasted in the sheet are read correctly,
+ * and a warning when someone edits the data sheets by hand (the app itself is not affected).
+ */
+function formatSheet_(name, sh) {
+  try {
+    const hm = headerMap_(sh), idx = fieldIndex_(name, hm), rows = Math.max(sh.getMaxRows() - 1, 1);
+    const stamp = ['createdAt', 'updatedAt', 'postedAt', 'lastLogin'];
+    Object.keys(idx).forEach(function (k) {
+      const r = sh.getRange(2, idx[k] + 1, rows, 1);
+      if (DATE_FIELDS.indexOf(k) > -1) r.setNumberFormat(stamp.indexOf(k) > -1 ? 'yyyy-mm-dd hh:mm' : 'yyyy-mm-dd');
+      else if (['debitMST', 'creditMST', 'amountCur', 'amount', 'debit', 'credit', 'total', 'advance', 'creditLimit', 'promiseAmount'].indexOf(k) > -1) r.setNumberFormat('#,##0.##');
+      else if (['voucher', 'account', 'rowId', 'paymentRowId', 'paymentVoucher', 'invoiceVoucher', 'refInvoice', 'chequeNo', 'payRef'].indexOf(k) > -1) r.setNumberFormat('@');
+    });
+    if (['Transactions', 'Allocations', 'Adjustments', 'Customers', 'Users'].indexOf(name) > -1 &&
+        !sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).length) {
+      sh.protect().setWarningOnly(true).setDescription('CRM data — please edit from the app');
+    }
+  } catch (e) { /* formatting is best effort */ }
 }
 
 // ───────────────────────────── Sheet helpers ─────────────────────────────
@@ -244,6 +313,7 @@ function mergeCustomers_(rows) {
 }
 
 function readTableRaw_(name, keepDates) {
+  if (!keepDates) { const hit = cacheGet_(name); if (hit) return hit; }
   const sh = sheet_(name);
   const lastRow = sh.getLastRow();
   if (lastRow < 2) return [];
@@ -258,6 +328,7 @@ function readTableRaw_(name, keepDates) {
     for (const k in idx) o[k] = normalizeValue_(k, row[idx[k]], keepDates);
     out.push(o);
   }
+  if (!keepDates) cachePut_(name, out);
   return out;
 }
 
@@ -337,6 +408,7 @@ function appendRows(name, objs) {
     const part = rows.slice(i, i + chunk);
     sh.getRange(sh.getLastRow() + 1, 1, part.length, hm.headers.length).setValues(part);
   }
+  invalidate_();
 }
 
 function findRow_(name, id) {
@@ -359,6 +431,7 @@ function updateRow_(name, rowNum, patch) {
   const row = range.getValues()[0];
   for (const k in patch) if (idx[k] !== undefined) row[idx[k]] = toSheetValue_(k, patch[k]);
   range.setValues([row]);
+  invalidate_();
 }
 
 function withLock_(fn) {
@@ -521,7 +594,7 @@ function listRecords(token, entity, opts) {
     const al = allocationsByPayment_();
     rows.forEach(function (r) {
       const list = al[r.rowId] || [];
-      const adv = round2_((+r.creditMST || 0) - (+r.debitMST || 0) - list.reduce(function (n, a) { return n + (+a.amount || 0); }, 0));
+      const adv = round2_(+r.advance || 0);
       r.allocText = list.map(function (a) { return a.invoiceVoucher + ' (' + fmtInt_(a.amount) + ')'; })
         .concat(adv > 0.5 ? ['Advance (' + fmtInt_(adv) + ')'] : []).join('، ');
       r.advance = adv > 0.005 ? adv : 0;
@@ -1447,7 +1520,130 @@ function txAmounts_(t, fx) {
 }
 
 function fxInfo_(fx) {
-  return { currency: fx.display, base: fx.base, local: fx.local, missingRates: Object.keys(fx.missing), dupCustomers: MEMO.dupCustomers || 0 };
+  return { currency: fx.display, base: fx.base, local: fx.local, missingRates: Object.keys(fx.missing), dupCustomers: MEMO.dupCustomers || 0,
+    noDate: dateHints_().missing };
+}
+
+// ───────────────────────────── Data check (missing dates, clean-up) ─────────────────────────────
+const D_RE = /(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})[-\/.](\d{1,2})[-\/.](20\d{2})/;
+function ymd_(y, m, d) { return y + '-' + ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2); }
+/** Where a transaction row without a date can take its date from (best source first). */
+function dateHints_() {
+  if (MEMO.dateHints) return MEMO.dateHints;
+  const tx = readTable('Transactions');
+  const byVoucher = {}, alloc = {}, adj = {};
+  let first = '', missing = 0;
+  tx.forEach(function (t) {
+    if (t.isDeleted) return;
+    if (!t.date) { if (t.postStatus !== 'Draft') missing++; return; }
+    const k = String(t.voucher) + '|' + t.type;
+    if (!byVoucher[k] || t.date < byVoucher[k]) byVoucher[k] = t.date;
+    if (!first || t.date < first) first = t.date;
+  });
+  if (missing) {
+    readTable('Allocations').forEach(function (a) { if (a.date && (!alloc[a.paymentRowId] || a.date < alloc[a.paymentRowId])) alloc[a.paymentRowId] = a.date; });
+    readTable('Adjustments').forEach(function (h) { if (h.date) adj[h.id] = h.date; });
+  }
+  return (MEMO.dateHints = { byVoucher: byVoucher, alloc: alloc, adj: adj, first: first || '1900-01-01', missing: missing });
+}
+function suggestDate_(t) {
+  const h = dateHints_();
+  if (h.alloc[t.rowId]) return { date: h.alloc[t.rowId], source: 'alloc' };
+  if (t.batchId && h.adj[t.batchId]) return { date: h.adj[t.batchId], source: 'adj' };
+  const v = h.byVoucher[String(t.voucher) + '|' + t.type];
+  if (v) return { date: v, source: 'voucher' };
+  const m = String(t.description || '').match(D_RE);
+  if (m) {
+    const d = m[1] ? ymd_(m[1], m[2], m[3]) : ymd_(m[6], m[5], m[4]); // text dates in descriptions are day-month-year
+    if (!isNaN(new Date(d)) && +d.slice(5, 7) >= 1 && +d.slice(5, 7) <= 12 && +d.slice(8) <= 31) {
+      return { date: isOpening_(t) ? addDays_(d, -1) : d, source: 'desc' }; // "opening balance on 01-09" = balance at the end of 31-08
+    }
+  }
+  if (t.createdById && t.createdAt) return { date: String(t.createdAt).slice(0, 10), source: 'created' };
+  return { date: '', source: '' };
+}
+function undatedDate_(t) { return suggestDate_(t).date || dateHints_().first; }
+
+/** Admin: rows without a date (with a suggested date and its source) and clean-up figures. */
+function getDataCheck(token) {
+  const user = auth_(token);
+  if (!user.isAdmin) throw new Error('NO_PERMISSION');
+  const names = {};
+  readTable('Customers').forEach(function (c) { names[c.account] = c.name; });
+  const tx = readTable('Transactions');
+  const rows = tx.filter(function (t) { return !t.isDeleted && !t.date; }).map(function (t) {
+    const s = suggestDate_(t);
+    return { rowId: t.rowId, voucher: t.voucher, type: t.type, account: t.account, name: names[t.account] || '', status: t.postStatus,
+      description: t.description, amount: round2_((+t.debitMST || 0) - (+t.creditMST || 0)), suggested: s.date, source: s.source };
+  });
+  const live = {};
+  tx.forEach(function (t) { if (!t.isDeleted) live[t.rowId] = true; });
+  return {
+    rows: rows, total: tx.length, deleted: tx.filter(function (t) { return t.isDeleted; }).length,
+    orphanAlloc: readTable('Allocations').filter(function (a) { return !live[a.paymentRowId]; }).length,
+    unknownAccounts: tx.filter(function (t) { return !t.isDeleted && !names[t.account]; }).length,
+    dupCustomers: (readTable('Customers'), MEMO.dupCustomers || 0)
+  };
+}
+
+/** Admin: writes the chosen dates into the rows that have none ([{rowId, date}]). */
+function fixMissingDates(token, items) {
+  const user = auth_(token);
+  if (!user.isAdmin) throw new Error('NO_PERMISSION');
+  const want = {};
+  (items || []).forEach(function (i) { if (i && i.rowId && /^\d{4}-\d{2}-\d{2}$/.test(String(i.date))) want[i.rowId] = i.date; });
+  return withLock_(function () {
+    const sh = sheet_('Transactions'), hm = headerMap_(sh), idx = fieldIndex_('Transactions', hm);
+    const range = sh.getRange(2, 1, sh.getLastRow() - 1, hm.headers.length), values = range.getValues();
+    const now = new Date(), who = user.fullName || user.username;
+    let n = 0;
+    values.forEach(function (row) {
+      const d = want[String(row[idx.rowId])];
+      if (!d || toDate_(row[idx.date])) return; // never overwrite a date that is there
+      row[idx.date] = toDate_(d);
+      if (idx.updatedByName !== undefined) row[idx.updatedByName] = who;
+      if (idx.updatedAt !== undefined) row[idx.updatedAt] = now;
+      n++;
+    });
+    if (n) { range.setValues(values); invalidate_(); }
+    return { fixed: n };
+  });
+}
+
+/**
+ * Admin: moves deleted transaction rows (and the invoice links of deleted/missing receipts) to archive sheets.
+ * Nothing is lost — the rows stay in "Archive_Transactions" / "Archive_Allocations" — but every read gets smaller.
+ */
+function archiveDeleted(token) {
+  const user = auth_(token);
+  if (!user.isAdmin) throw new Error('NO_PERMISSION');
+  return withLock_(function () {
+    const move = function (name, isOld) {
+      const sh = sheet_(name);
+      if (sh.getLastRow() < 2) return 0;
+      const hm = headerMap_(sh), idx = fieldIndex_(name, hm);
+      const range = sh.getRange(2, 1, sh.getLastRow() - 1, hm.headers.length), values = range.getValues();
+      const keep = [], gone = [];
+      values.forEach(function (row) { if (row.join('') === '') return; (isOld(row, idx) ? gone : keep).push(row); });
+      if (!gone.length) return 0;
+      const ss = SpreadsheetApp.getActive(), an = 'Archive_' + name;
+      let ar = ss.getSheetByName(an);
+      if (!ar) { ar = ss.insertSheet(an); ar.getRange(1, 1, 1, hm.headers.length).setValues([hm.headers]); ar.setFrozenRows(1); }
+      ar.getRange(ar.getLastRow() + 1, 1, gone.length, hm.headers.length).setValues(gone);
+      range.clearContent();
+      if (keep.length) sh.getRange(2, 1, keep.length, hm.headers.length).setValues(keep);
+      const extra = sh.getMaxRows() - (keep.length + 1);
+      if (extra > 50) sh.deleteRows(keep.length + 2, extra - 50); // drop the empty tail, keep a few spare rows
+      return gone.length;
+    };
+    const tx = move('Transactions', function (row, idx) { return toBool_(row[idx.isDeleted]); });
+    invalidate_();
+    const live = {};
+    readTable('Transactions').forEach(function (t) { live[t.rowId] = true; });
+    const al = move('Allocations', function (row, idx) { return !live[String(row[idx.paymentRowId])]; });
+    invalidate_();
+    return { transactions: tx, allocations: al };
+  });
 }
 
 /** Currencies used in customers / transactions that have no rate yet. */
@@ -1548,6 +1744,7 @@ function deleteAllocations_(rowId) {
   invalidate_();
   range.clearContent();
   if (keep.length) sh.getRange(2, 1, keep.length, hm.headers.length).setValues(keep);
+  invalidate_();
 }
 
 function nextReceiptNo_() {
@@ -1639,7 +1836,7 @@ function saveReceipt(token, r) {
         updatedByName: who, updatedAt: now, isDeleted: false, postStatus: post ? 'Posted' : 'Draft',
         postedBy: post ? who : '', postedAt: post ? now : '', rowId: Utilities.getUuid(),
         payMethod: r.payMethod, chequeNo: r.chequeNo || '', chequeDate: r.chequeDate || '', bankName: r.bankName || '',
-        payRef: r.payRef || '', collectedBy: user.username, receiptGroup: group, lineNo: group ? k + 1 : ''
+        payRef: r.payRef || '', collectedBy: user.username, receiptGroup: group, lineNo: group ? k + 1 : '', advance: l.onAccount || 0
       };
       const ex = oldByAcc[l.account];
       if (ex) { // keep identity and audit fields, replace the rest and the invoice links
@@ -1868,6 +2065,7 @@ function deleteAdjLines_(id) {
   invalidate_();
   range.clearContent();
   if (keep.length) sh.getRange(2, 1, keep.length, hm.headers.length).setValues(keep);
+  invalidate_();
 }
 
 function adjLines_(id) {
@@ -2186,8 +2384,11 @@ function ledger_(user, asOf, display) {
   custs.forEach(function (c) { cmap[c.account] = c; });
   const tx = [];
   readTable('Transactions').forEach(function (t0) {
-    if (t0.isDeleted || t0.postStatus === 'Draft' || !cmap[t0.account] || !t0.date || (asOf && t0.date > asOf)) return;
+    if (t0.isDeleted || t0.postStatus === 'Draft' || !cmap[t0.account]) return;
+    const date = t0.date || undatedDate_(t0); // rows whose date was cleared in the sheet still count (best guess, flagged)
+    if (asOf && date > asOf) return;
     const t = Object.assign({}, t0);
+    if (!t0.date) { t.date = date; t.noDate = true; }
     const a = txAmounts_(t, fx);
     t.dr = a.dr; t.cr = a.cr;
     tx.push(t);
@@ -2376,26 +2577,27 @@ function customerStatement(token, account, dateFrom, dateTo, currency) {
       if (t.date < from || isOpening_(t)) { opening += t.dr - t.cr; return; }
       lines.push({ date: t.date, voucher: t.voucher, type: t.type, description: t.description, dueDate: t.dueDate, deliveryDate: t.deliveryDate || '',
         currency: t.currency, amountCur: t.amountCur, debit: round2_(t.dr), credit: round2_(t.cr),
-        payMethod: t.payMethod || '', chequeNo: t.chequeNo || '', payRef: t.payRef || '' });
+        payMethod: t.payMethod || '', chequeNo: t.chequeNo || '', payRef: t.payRef || '', noDate: !!t.noDate });
     });
   let run = opening;
   lines.forEach(function (l) { run = round2_(run + l.debit - l.credit); l.balance = run; });
-  // Advance payments: the part of each receipt above the invoices it pays (receipts entered in the app),
-  // plus any credit still unused by invoices — how much of it was used and what is left.
-  const alloc = allocationsByPayment_(), advances = [];
+  // Advance payments: the amount a receipt recorded as "advance" (Advance amount column), and any other credit
+  // that no invoice has used yet (e.g. a payment larger than the open invoices) — how much was used and what is left.
+  const advances = [];
   L.tx.filter(function (t) { return t.account === account && t.cr > t.dr; }).forEach(function (t) {
     const crLocal = (+t.creditMST || 0) - (+t.debitMST || 0), ratio = crLocal > 0 ? (t.cr - t.dr) / crLocal : 1;
-    const linked = (alloc[t.rowId] || []).reduce(function (n, a) { return n + (+a.amount || 0); }, 0);
-    const adv = t.payMethod ? round2_(Math.max(0, crLocal - linked) * ratio) : 0;
+    const adv = round2_(Math.min(+t.advance || 0, crLocal) * ratio);
     const left = round2_(L.unapplied[t.rowId] || 0);
     if (adv < 0.005 && left < 0.005) return;
     const amount = adv > 0.005 ? adv : left;
     advances.push({ date: t.date, voucher: t.voucher, type: t.type, description: t.description, payMethod: t.payMethod || '',
-      receipt: round2_(t.cr - t.dr), amount: amount, used: round2_(Math.max(0, amount - left)), left: Math.min(left, amount) });
+      receipt: round2_(t.cr - t.dr), amount: amount, used: round2_(Math.max(0, amount - left)), left: Math.min(left, amount),
+      kind: adv > 0.005 ? 'advance' : 'credit' });
   });
   advances.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   const advMap = {};
   advances.forEach(function (a) { advMap[a.voucher + '|' + a.date] = a.amount; });
+  advances.forEach(function (a) { if (a.kind !== 'advance') delete advMap[a.voucher + '|' + a.date]; });
   lines.forEach(function (l) { const v = advMap[l.voucher + '|' + l.date]; if (v && l.credit > 0) l.advance = v; });
   const today = to < today_() ? to : today_();
   const open = L.invoices.filter(function (i) { return i.account === account && i.remaining > 0; });

@@ -2,7 +2,7 @@
 /* ═══════════════════════════ CRM Console — client ═══════════════════════════ */
 
 /** Must match APP_VERSION in Code.gs. */
-const CLIENT_VERSION = '28';
+const CLIENT_VERSION = '29';
 
 // ───────── Translations (Arabic default, English toggle) ─────────
 const I18N = {
@@ -201,6 +201,16 @@ const I18N = {
     f_payMethod: 'طريقة التحصيل', f_chequeNo: 'رقم الشيك', f_chequeDate: 'تاريخ استحقاق الشيك', f_bankName: 'البنك',
     f_payRef: 'رقم الحوالة / المرجع', f_collectedBy: 'المحصّل', allocText: 'الفواتير المسددة',
     collect: 'تسجيل تحصيل', pickInvoices: 'حدد الفاتورة/الفواتير التي يتم التحصيل منها', amountToCollect: 'المبلغ المحصّل (يوزَّع تلقائياً على الأقدم)',
+    refreshData: 'تحديث البيانات من الشيت', refreshed: 'تم تحديث البيانات',
+    noDateFound: 'يوجد {n} حركة بدون تاريخ في الشيت — تُحسب مؤقتاً بتاريخ تقديري، ويجب تصحيحها.', noDateRow: 'التاريخ فارغ في الشيت — هذا تاريخ تقديري',
+    dataCheck: 'فحص البيانات', dataMaint: 'صيانة البيانات',
+    dataMaintHint: 'فحص الحركات التي فقدت تاريخها في الشيت وتصحيحها، ونقل الحركات المحذوفة إلى شيت أرشيف لتسريع التطبيق.',
+    archiveDeleted: 'أرشفة المحذوف', archiveConfirm: 'نقل الحركات المحذوفة وروابطها إلى شيتات الأرشيف (Archive_...)؟ لن يُحذف شيء نهائياً.',
+    archiveDone: 'تمت أرشفة {n} حركة و{a} رابط', dcRows: 'إجمالي الحركات', dcNoDate: 'بدون تاريخ', dcDeleted: 'محذوفة (تُقرأ بلا فائدة)',
+    dcOrphan: 'روابط يتيمة', dcUnknown: 'حركات لعملاء غير موجودين', dcSource: 'مصدر التاريخ المقترح',
+    dcSrc_alloc: 'تاريخ ربط السند بالفواتير', dcSrc_adj: 'تاريخ التسوية', dcSrc_voucher: 'سطر آخر بنفس رقم السند', dcSrc_desc: 'تاريخ مكتوب في البيان', dcSrc_created: 'تاريخ الإنشاء',
+    dcHint: 'هذه الحركات فقدت تاريخها في الشيت. التاريخ المقترح مأخوذ من المصدر المذكور؛ راجعه أو عدّله ثم احفظ. الأفضل أولاً: استرجاع عمود التاريخ من سجل الإصدارات (File ← Version history) إن أمكن.',
+    dcFill: 'تعبئة المقترح للفارغ', dcSave: 'حفظ التواريخ في الشيت', dcNone: 'لا توجد تواريخ للحفظ', dcFixed: 'تم حفظ التاريخ في {n} حركة', dcAllGood: 'كل الحركات لها تاريخ',
     advanceShort: 'دفعة مقدمة', advTitle: 'الدفعات المقدمة', advReceipt: 'مبلغ السند', advUsed: 'المستخدم منها', advLeftCol: 'المتبقي',
     advLeft: 'دفعات مقدمة متاحة', stmtAdvPart: 'منها دفعة مقدمة {a}', msgAdvance: 'لديكم دفعات مقدمة غير مستخدمة بقيمة {a}، تُخصم من الفواتير القادمة.',
     advNote: 'الدفعة المقدمة = الجزء من السند الزائد عن الفواتير المسددة به، وتُخصم تلقائياً من الفواتير التالية (الأقدم فالأحدث). المتبقي = ما لم يُخصم بعد.',
@@ -423,6 +433,16 @@ const I18N = {
     f_payMethod: 'Payment method', f_chequeNo: 'Cheque no.', f_chequeDate: 'Cheque due date', f_bankName: 'Bank',
     f_payRef: 'Transfer / reference no.', f_collectedBy: 'Collected by', allocText: 'Invoices paid',
     collect: 'Record collection', pickInvoices: 'Select the invoice(s) being collected', amountToCollect: 'Amount collected (auto-split oldest first)',
+    refreshData: 'Reload data from the sheet', refreshed: 'Data reloaded',
+    noDateFound: '{n} transactions have no date in the sheet — counted with an estimated date for now; please fix them.', noDateRow: 'Date is empty in the sheet — estimated date',
+    dataCheck: 'Data check', dataMaint: 'Data maintenance',
+    dataMaintHint: 'Find and fix transactions that lost their date in the sheet, and move deleted rows to an archive sheet to speed the app up.',
+    archiveDeleted: 'Archive deleted rows', archiveConfirm: 'Move deleted transactions and their links to the Archive_... sheets? Nothing is lost.',
+    archiveDone: '{n} transactions and {a} links archived', dcRows: 'Transactions', dcNoDate: 'Without a date', dcDeleted: 'Deleted (read for nothing)',
+    dcOrphan: 'Orphan links', dcUnknown: 'Rows of unknown customers', dcSource: 'Suggested date from',
+    dcSrc_alloc: 'Receipt allocation date', dcSrc_adj: 'Adjustment date', dcSrc_voucher: 'Another line of the same voucher', dcSrc_desc: 'Date written in the description', dcSrc_created: 'Created date',
+    dcHint: 'These rows lost their date in the sheet. The suggested date comes from the source shown; check or change it, then save. Best first: restore the Date column from File → Version history if you can.',
+    dcFill: 'Fill suggestions', dcSave: 'Save dates to the sheet', dcNone: 'No dates to save', dcFixed: 'Date saved on {n} transactions', dcAllGood: 'Every transaction has a date',
     advanceShort: 'Advance', advTitle: 'Advance payments', advReceipt: 'Receipt amount', advUsed: 'Used', advLeftCol: 'Remaining',
     advLeft: 'Available advance', stmtAdvPart: 'incl. advance {a}', msgAdvance: 'You have unused advance payments of {a}, to be deducted from upcoming invoices.',
     advNote: 'Advance = the part of a receipt above the invoices it pays; it settles the next invoices automatically (oldest first). Remaining = not used yet.',
@@ -803,6 +823,7 @@ function renderShell() {
       ${nav('workspace')}${nav('reports')}${nav('admin')}
       <div class="profile"><div class="avatar">${esc((u.fullName || u.username)[0].toUpperCase())}</div>
         <div><p class="profile-name">${esc(u.fullName || u.username)}</p><p class="profile-role">${esc(t(u.role))}</p></div>
+        <button class="icon-button" data-act="refreshData" title="${t('refreshData')}" aria-label="${t('refreshData')}">⟳</button>
         <button class="icon-button" data-act="changePw" title="${t('changePw')}" aria-label="${t('changePw')}">🔑</button>
         <button class="icon-button" data-act="logout" title="${t('logout')}" aria-label="${t('logout')}">⎋</button></div>
     </aside>
@@ -888,9 +909,15 @@ function readTools(el) {
 }
 function missingNotice(r) {
   if (!r) return '';
-  return dupNotice(r.dupCustomers) + (!r.missingRates || !r.missingRates.length ? '' :
+  return dupNotice(r.dupCustomers) + noDateNotice(r.noDate) + (!r.missingRates || !r.missingRates.length ? '' :
     `<div class="panel notice">⚠ ${t('missingRates')}: <b>${r.missingRates.map(esc).join('، ')}</b>
     ${hasPage('currencies') ? `<button class="section-action" data-go="currencies">${t('p_currencies')} ←</button>` : ''}</div>`);
+}
+/** Transaction rows whose date is empty in the sheet (counted with a guessed date) → offer the fix. */
+function noDateNotice(n) {
+  if (!n) return '';
+  return `<div class="panel notice">⚠ ${t('noDateFound', { n: NI.format(n) })}
+    ${S.user.isAdmin ? btn('dataCheck', '🩺 ' + t('dataCheck'), 'button-ghost') : `<span>${t('askAdmin')}</span>`}</div>`;
 }
 /** Repeated customer rows in the sheet (merged automatically) → offer the cleanup. */
 function dupNotice(n) {
@@ -2008,7 +2035,10 @@ const VIEWS = {
               ${st.CompanyLogo ? btn('removeLogo', t('removeLogo'), 'button-danger') : ''}
               <span class="field-hint">${t('logoHint')}</span></div></div></div></div>
         <div style="display:flex;justify-content:end"><button class="button-primary" type="submit">${t('save')}</button></div>
-      </form>`);
+      </form>
+      ${S.user.isAdmin ? `<section class="panel form-panel section"><h2 class="section-title">🩺 ${t('dataMaint')}</h2>
+        <p class="subtitle" style="margin:0;line-height:1.7">${t('dataMaintHint')}</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${btn('dataCheck', '🩺 ' + t('dataCheck'), 'button-ghost')}${btn('archiveDeleted', '🗄 ' + t('archiveDeleted'), 'button-ghost')}</div></section>` : ''}`);
     loadList('users');
   },
 
@@ -2785,7 +2815,7 @@ function statementDoc(r) {
     `<h2>${t('statement')}</h2><table class="grid"><thead><tr><th>${t('f_date')}</th><th>${t('f_voucher')}</th><th>${t('f_type')}</th><th>${t('f_description')}</th>
       <th>${t('f_dueDate')}</th><th class="n">${t('debit')}</th><th class="n">${t('credit')}</th><th class="n">${t('balance')}</th></tr></thead>
       <tbody><tr class="sub"><td colspan="7">${t('opening')}</td><td class="n">${money(r.opening)}</td></tr>
-      ${r.lines.map(l => `<tr><td>${esc(l.date)}</td><td>${esc(l.voucher)}</td><td>${esc(l.type)}</td><td>${esc(lineDesc(l))}</td><td>${esc(l.dueDate || '')}</td>
+      ${r.lines.map(l => `<tr><td>${esc(l.date)}${l.noDate ? ` <span title="${esc(t('noDateRow'))}">⚠</span>` : ''}</td><td>${esc(l.voucher)}</td><td>${esc(l.type)}</td><td>${esc(lineDesc(l))}</td><td>${esc(l.dueDate || '')}</td>
         <td class="n">${l.debit ? money(l.debit) : ''}</td><td class="n">${l.credit ? money(l.credit) : ''}</td><td class="n">${money(l.balance)}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="5">${t('closing')}</td><td class="n">${money(r.periodDebit)}</td><td class="n">${money(r.periodCredit)}</td><td class="n">${money(r.closing)}</td></tr></tfoot></table>` +
     (r.openInvoices.length ? `<h2>${t('openInvTitle')}</h2><table class="grid"><thead><tr><th>${t('f_voucher')}</th><th>${t('f_date')}</th><th>${t('f_dueDate')}</th><th>${t('f_deliveryDate')}</th>
@@ -2822,7 +2852,7 @@ function receiptDoc(rc) {
       ${kv(t('f_description'), esc(tx.description))}
     </table>` +
     (() => { // invoices paid + the advance payment (what is above them)
-      const adv = Math.round((total - sumAlloc) * 100) / 100;
+      const adv = Math.round((+tx.advance > 0 ? +tx.advance : rc.allocations.length ? total - sumAlloc : 0) * 100) / 100;
       const rows = rc.allocations.concat(adv > 0.005 ? [{ invoiceVoucher: t('advancePay'), amount: adv }] : []);
       return rows.length ? `<h2>${t('forInvoices')}</h2>${printTableHtml(
         [{ k: 'invoiceVoucher', l: t('f_voucher') }, { k: 'amount', l: t('amount') + ' ' + localCur(), num: true }], rows, { amount: sumAlloc + Math.max(0, adv) })}` : '';
@@ -2841,7 +2871,7 @@ function receiptGroupDoc(rc) {
   rc.group.forEach(x => {
     const name = (x.customer || {}).name || '';
     x.allocations.forEach(a => allocs.push({ customer: x.tx.account + ' — ' + name, invoiceVoucher: a.invoiceVoucher, amount: a.amount }));
-    const onAcc = amt(x) - x.allocations.reduce((s, a) => s + a.amount, 0);
+    const onAcc = +x.tx.advance > 0 ? +x.tx.advance : x.allocations.length ? amt(x) - x.allocations.reduce((s, a) => s + a.amount, 0) : 0;
     if (onAcc > 0.005) allocs.push({ customer: x.tx.account + ' — ' + name, invoiceVoucher: t('advancePay'), amount: onAcc });
   });
   return companyHeader(t('receiptTitle'), [[t('receiptNo'), tx.voucher], [t('f_date'), tx.date], [t('f_status'), t(draft ? 'Draft' : 'Posted')]]) +
@@ -2868,6 +2898,37 @@ async function printReceipt(rowId) {
 // ───────── Modal ─────────
 function openModal(html, wide) { const m = $('#modalCard'); m.classList.toggle('wide', !!wide); m.innerHTML = html; $('#modal').hidden = false; enhance(m); }
 function closeModal() { $('#modal').hidden = true; $('#modalCard').innerHTML = ''; $('#modalCard').classList.remove('wide'); }
+
+// ───────── Data check (admin): rows without a date ─────────
+function openDataCheck(r) {
+  const src = k => k ? t('dcSrc_' + k) : '—';
+  const rows = r.rows;
+  openModal(`<div class="drawer-head"><h2>🩺 ${t('dataCheck')}</h2><button class="icon-button" data-act="closeModal">×</button></div>
+    <section class="stats four" style="margin:8px 0">
+      ${stat(t('dcRows'), NI.format(r.total), '∑', '')}${stat(t('dcNoDate'), NI.format(rows.length), '⚠', rows.length ? 'amber' : 'green')}
+      ${stat(t('dcDeleted'), NI.format(r.deleted), '🗑', '', r.orphanAlloc ? `<span>${t('dcOrphan')}: ${NI.format(r.orphanAlloc)}</span>` : '')}
+      ${stat(t('dcUnknown'), NI.format(r.unknownAccounts), '?', r.unknownAccounts ? 'amber' : '')}</section>
+    ${rows.length ? `<p class="subtitle" style="line-height:1.7">${t('dcHint')}</p>
+    <form id="dcForm"><div class="table-wrap" style="max-height:52vh;overflow:auto"><table class="alloc"><thead><tr><th>${t('f_voucher')}</th><th>${t('f_type')}</th><th>${t('f_account')}</th>
+      <th>${t('f_description')}</th><th class="num">${t('amount')}</th><th>${t('dcSource')}</th><th>${t('f_date')}</th></tr></thead>
+      <tbody>${rows.map(x => `<tr><td><b>${esc(x.voucher)}</b>${x.status === 'Draft' ? ` <small class="cur">${t('Draft')}</small>` : ''}</td><td>${esc(x.type)}</td>
+        <td>${esc(x.account)}<br><small>${esc(x.name)}</small></td><td><small>${esc(x.description)}</small></td><td class="num">${money(x.amount)}</td>
+        <td><small>${src(x.source)}</small></td><td><input type="date" data-dc="${esc(x.rowId)}" data-sug="${esc(x.suggested)}" value="${esc(x.suggested)}"></td></tr>`).join('')}</tbody></table></div>
+      <div class="up-actions" style="margin-top:10px">${btn('dcFill', t('dcFill'), 'button-ghost')}${btn('archiveDeleted', '🗄 ' + t('archiveDeleted'), 'button-ghost')}
+        <button class="button-primary" type="submit">✓ ${t('dcSave')}</button></div></form>`
+      : `<div class="empty">✓ ${t('dcAllGood')}</div><div class="up-actions">${btn('archiveDeleted', '🗄 ' + t('archiveDeleted'), 'button-ghost')}</div>`}`, true);
+}
+async function submitDataCheck(form) {
+  const items = $$('[data-dc]', form).map(el => ({ rowId: el.dataset.dc, date: el.value })).filter(i => i.date);
+  if (!items.length) { toast(t('dcNone'), 'error'); return; }
+  const b = form.querySelector('button[type=submit]'); b.disabled = true;
+  try {
+    const r = await call('fixMissingDates', items);
+    toast(t('dcFixed', { n: NI.format(r.fixed) }));
+    openDataCheck(await call('getDataCheck'));
+    reload();
+  } catch (e) { b.disabled = false; }
+}
 
 // ───────── Collection receipt form (invoice-linked) ─────────
 const payOpts = () => (S.lookups.payMethods || ['Cash', 'Cheque', 'Transfer']).map(m => [m, t(m)]);
@@ -3415,6 +3476,15 @@ const ACT = {
     });
   },
   impRun: runImport,
+  async refreshData() { await call('refreshData'); await refreshLookups(); toast(t('refreshed')); reload(); },
+  async dataCheck() { closeModal(); openDataCheck(await call('getDataCheck')); },
+  dcFill() { $$('#dcForm [data-sug]').forEach(el => { if (!el.value && el.dataset.sug) el.value = el.dataset.sug; }); },
+  async archiveDeleted() {
+    if (!confirm(t('archiveConfirm'))) return;
+    const r = await call('archiveDeleted');
+    toast(t('archiveDone', { n: NI.format(r.transactions), a: NI.format(r.allocations) }));
+    if ($('#dcForm')) openDataCheck(await call('getDataCheck'));
+  },
   async cleanDup() {
     if (!confirm(t('cleanDup') + '?')) return;
     const r = await call('removeDuplicateCustomers');
@@ -3594,6 +3664,7 @@ document.addEventListener('submit', async e => {
   else if (e.target.id === 'rcForm') submitReceipt(e.target);
   else if (e.target.id === 'iaForm') submitInvAdj(e.target);
   else if (e.target.id === 'tplForm') submitTpl(e.target);
+  else if (e.target.id === 'dcForm') submitDataCheck(e.target);
   else if (e.target.id === 'adjForm') submitAdj(e.target);
   else if (e.target.id === 'dlvForm') saveDelivery(e.target);
   else if (e.target.id === 'msgForm') submitMessage(e.target);
